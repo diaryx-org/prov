@@ -64,7 +64,10 @@
 //!
 //! ## Why the census builds it
 //!
-//! The first ask still runs the census, and the index is derived from *that*
+//! The first ask still runs the census — or
+//! [`warm_inbound`](super::Workspace::warm_inbound) runs it ahead of the
+//! ask, for a consumer with a moment no one is waiting on — and the index is
+//! derived from *that*
 //! walk rather than from a walk of its own — which documents are reachable is
 //! one definition (§8), and a second traversal here would be the drift
 //! [`Workspace`] is written to prevent. Each reachable document's targets are
@@ -374,6 +377,22 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         // against, so nothing is kept: the next ask is a census again.
         *lock(&self.inbound) = stamped.then_some(index);
         Ok(sources)
+    }
+
+    /// Build the inbound index for `anchor`'s spanning tree now, so that the
+    /// first retitle or move after it is answered from the index rather than
+    /// paying the census itself. Does nothing when the index already covers
+    /// `anchor` and a stat sweep finds it fresh.
+    ///
+    /// For a consumer that can spend the census off the path a person waits
+    /// on — diaryx asks for it on its worker once a library has opened, so a
+    /// page's first child, a move, no longer reads the whole library. It is
+    /// never needed for a right answer: an ask without it runs the census.
+    pub async fn warm_inbound(&self, anchor: &Path) -> Result<()> {
+        let anchor = link::normalize(anchor);
+        self.inbound_sources_of(&anchor, &Moves::one(&anchor, &anchor), Form::Any)
+            .await
+            .map(|_| ())
     }
 
     /// The index's answer for `moves`, if it covers `anchor`'s tree and can
@@ -847,6 +866,25 @@ mod tests {
         // from it: b.md is not read again.
         assert_eq!(block_on(w.retitle(Path::new("d.md"), "D")).unwrap(), 2);
         assert_eq!(fs.doc_reads(&dir, "b.md"), 1, "a rename kept the index");
+    }
+
+    #[test]
+    fn warming_spends_the_census_before_the_first_ask() {
+        let dir = tree("warm");
+        let fs = CountingFs::default();
+        let mut w = ws(&dir, fs.clone());
+
+        block_on(w.warm_inbound(Path::new("index.md"))).unwrap();
+        assert!(lock(&w.inbound).is_some(), "warming kept the index");
+        assert_eq!(fs.doc_reads(&dir, "b.md"), 1);
+        // Warm again: the index vouches for itself, and nothing is read.
+        block_on(w.warm_inbound(Path::new("index.md"))).unwrap();
+        assert_eq!(fs.doc_reads(&dir, "b.md"), 1, "a warm index is not rebuilt");
+
+        // The first move after it reads no page it does not rewrite.
+        block_on(w.rename(Path::new("c.md"), Path::new("d.md"))).unwrap();
+        assert_eq!(fs.doc_reads(&dir, "b.md"), 1, "the move used the index");
+        assert!(read(&dir, "a.md").contains("(/d.md)"));
     }
 
     /// A workspace whose registry is a document, and whose every new
