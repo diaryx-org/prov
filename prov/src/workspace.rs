@@ -1487,12 +1487,13 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             self.graph.index_mut().rollback();
             return Err(e);
         }
-        let staged_index = match self.graph.index_mut().pending_write() {
+        let registry = match self.graph.index_mut().pending_write() {
             Ok(Some((path, text))) => {
+                let at = prov_graph::link::normalize(&path);
                 cs.write(path, text);
-                true
+                Some(at)
             }
-            Ok(None) => false,
+            Ok(None) => None,
             Err(e) => {
                 self.graph.index_mut().rollback();
                 return Err(e);
@@ -1502,13 +1503,12 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         // before it lands, so a set that fails halfway leaves nothing behind
         // claiming to know what is on disk.
         self.forget_written(&cs);
-        // A registry write means an id may now resolve elsewhere, which is a
+        let staged_index = registry.is_some();
+        // A registry write may mean an id resolves elsewhere now, which is a
         // change to the link graph no document's bytes show. The inbound index
-        // is dropped whole rather than asked to work it out.
-        if staged_index {
-            self.forget_inbound();
-        }
-        match self.apply_set(&cs).await {
+        // keeps ids unresolved and checks every spanning one, so it is told
+        // which write is the registry's rather than dropped for it.
+        match self.apply_set_with(&cs, registry.as_deref()).await {
             Ok(()) => {
                 // Unconditional: the op succeeded, so its checkpoint is spent
                 // either way. `staged_index` only says whether the store may now
@@ -1550,8 +1550,14 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// failed — see [`inbound`]. And where a [`Landing`] hook is told what
     /// landed, once it has.
     pub async fn apply_set(&self, cs: &ChangeSet) -> Result<()> {
+        self.apply_set_with(cs, None).await
+    }
+
+    /// [`apply_set`](Self::apply_set), told which of the set's writes is the
+    /// registry's own document, if one is.
+    async fn apply_set_with(&self, cs: &ChangeSet, registry: Option<&Path>) -> Result<()> {
         let journal = self.journal()?;
-        let plan = self.plan_inbound(cs);
+        let plan = self.plan_inbound(cs, registry);
         match journal.apply(cs, self.fs(), self.root()).await {
             Ok(()) => {
                 self.settle_inbound(plan).await;

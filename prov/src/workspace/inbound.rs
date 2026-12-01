@@ -28,12 +28,20 @@
 //! - **prov's own writes** all land through
 //!   [`apply_set`](super::Workspace::apply_set). Before a set lands, each
 //!   document it rewrites is re-read *from the staged bytes* — no I/O — and
-//!   its resolved targets replaced. A set that changes a document's
-//!   **spanning** entries, writes a document this does not know, moves or
-//!   removes anything, or carries a registry write, drops the whole index
-//!   instead: any of those can change which documents are reachable or what
-//!   an `id:` link resolves to, and that is the census's question to answer
-//!   again. A set that fails drops it too, since forgetting is never wrong.
+//!   its targets replaced, and the set is played over the index: a known
+//!   document that moves takes its entry with it, and a new document a
+//!   rewritten spanning entry reaches is taken in. An `id:` link is kept as
+//!   its id and resolved when asked, so a registry write cannot stale one;
+//!   every spanning id is checked to resolve where it did, or where its
+//!   document moved, since one that resolves elsewhere may change what is
+//!   reachable. What the set does that this cannot account for — a removal,
+//!   a file it does not know moving or written outside the tree, a spanning
+//!   entry taken from a document that is still there — drops the whole
+//!   index, and that is the census's question to answer again. A set that
+//!   fails drops it too, since forgetting is never wrong.
+//!   ([`plan_inbound`](super::Workspace::plan_inbound) says each case.)
+//!   Before this, every create and every move dropped it, so a page's first
+//!   child in diaryx — a move, then a create — was a census every time.
 //! - **Writes prov did not make** — a consumer editing through its own
 //!   filesystem handle, a sync bringing another device's edits in — are found
 //!   by *stat*, not by being told. The index remembers each document's
@@ -75,8 +83,9 @@ use prov_graph::document::Document;
 use prov_graph::error::Result;
 use prov_graph::fs::ReadStorage;
 use prov_graph::graph::{CensusEntry, Target};
+use prov_graph::identity::Id;
 use prov_graph::index::IdIndex;
-use prov_graph::link::{self, Link};
+use prov_graph::link::{self, IdRef, Link};
 use prov_graph::memo::lock;
 use prov_store::fs::Storage;
 use prov_store::index::IndexStore;
@@ -96,30 +105,6 @@ pub(crate) enum Form {
     Any,
 }
 
-/// How one document reaches one target: by a path, by an id, or both.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Forms {
-    by_path: bool,
-    by_id: bool,
-}
-
-impl Forms {
-    fn add(&mut self, link: &Link) {
-        if link.is_path_target() {
-            self.by_path = true;
-        } else if link.id_ref().is_some() {
-            self.by_id = true;
-        }
-    }
-
-    fn matches(self, form: Form) -> bool {
-        match form {
-            Form::Path => self.by_path,
-            Form::Any => self.by_path || self.by_id,
-        }
-    }
-}
-
 /// What a document was when it was read: enough to notice, without reading
 /// it again, that it is not that any more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,14 +113,66 @@ struct Stamp {
     len: u64,
 }
 
-/// One reachable document's resolved links.
+/// One reachable document's links.
+///
+/// A path-form link is kept resolved, since where it points is a matter of
+/// the document's own path and nothing else. An `id:` link is kept as the id
+/// it names and resolved when asked, through the registry as it stands then:
+/// so a registry write — a new document's id, a moved one's — can never leave
+/// it pointing at the wrong place, and is no reason to drop the index.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct DocEdges {
-    /// Where its spanning entries point — the structure test: a write that
-    /// changes these may change what is reachable, and drops the index.
+    /// Where its path-form spanning entries point — the structure test: a
+    /// write that changes these may change what is reachable.
     spanning: BTreeSet<PathBuf>,
-    /// Every path any of its links resolves to, and by which forms.
-    targets: BTreeMap<PathBuf, Forms>,
+    /// The ids its `id:` spanning entries name, for the same test.
+    spanning_ids: BTreeSet<Id>,
+    /// Every path a path-form link of it resolves to.
+    paths: BTreeSet<PathBuf>,
+    /// Every id an `id:` link of it names, resolved or not.
+    ids: BTreeSet<Id>,
+}
+
+impl DocEdges {
+    /// Count `link`, which resolved to `target`, among these edges.
+    fn add(&mut self, link: &Link, target: Target, spanning: bool) {
+        let id = match (&target, link.id_ref()) {
+            (
+                Target::Path(_) | Target::UnresolvedId(_),
+                Some(IdRef::Local(id) | IdRef::Foreign { id, .. }),
+            ) => Some(id),
+            _ => None,
+        };
+        if let Some(id) = id {
+            if spanning {
+                self.spanning_ids.insert(id.clone());
+            }
+            self.ids.insert(id);
+            return;
+        }
+        let Target::Path(target) = target else {
+            return;
+        };
+        if spanning {
+            self.spanning.insert(target.clone());
+        }
+        if link.is_path_target() {
+            self.paths.insert(target);
+        }
+    }
+
+    /// Every path these edges reach in `form`, an id resolved by `resolve`.
+    fn targets<'a>(
+        &'a self,
+        form: Form,
+        resolve: &'a impl Fn(&Id) -> Option<PathBuf>,
+    ) -> impl Iterator<Item = PathBuf> + 'a {
+        let ids = match form {
+            Form::Path => None,
+            Form::Any => Some(self.ids.iter().filter_map(resolve)),
+        };
+        self.paths.iter().cloned().chain(ids.into_iter().flatten())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -156,29 +193,52 @@ pub(crate) struct InboundIndex {
     /// If one appears, a subtree may have come with it — so these are checked
     /// alongside the stamps.
     absent: BTreeSet<PathBuf>,
+    /// Every id a spanning entry names, and where it resolved when the index
+    /// last vouched for itself. One that has come to resolve elsewhere may
+    /// have changed what is reachable.
+    spanning_ids: BTreeMap<Id, Option<PathBuf>>,
 }
 
 impl InboundIndex {
     /// For every document with a link in `form` to a path `moves` relocates:
     /// the source, and the moved paths it reaches. A document's reference to
     /// itself is left out — a move never maintains those.
-    fn sources_of(&self, moves: &Moves, form: Form) -> BTreeMap<PathBuf, BTreeSet<PathBuf>> {
+    fn sources_of(
+        &self,
+        moves: &Moves,
+        form: Form,
+        resolve: &impl Fn(&Id) -> Option<PathBuf>,
+    ) -> BTreeMap<PathBuf, BTreeSet<PathBuf>> {
         let mut out: BTreeMap<PathBuf, BTreeSet<PathBuf>> = BTreeMap::new();
         for (source, doc) in &self.docs {
             let reached: BTreeSet<PathBuf> = doc
                 .edges
-                .targets
-                .iter()
-                .filter(|(target, forms)| {
-                    target != &source && forms.matches(form) && moves.landed(target).is_some()
-                })
-                .map(|(target, _)| target.clone())
+                .targets(form, resolve)
+                .filter(|target| target != source && moves.landed(target).is_some())
                 .collect();
             if !reached.is_empty() {
                 out.insert(source.clone(), reached);
             }
         }
         out
+    }
+
+    /// What is absent and where each spanning id resolves, worked out again
+    /// from the documents: after a census, and after a set lands.
+    fn derive(&mut self, resolve: &impl Fn(&Id) -> Option<PathBuf>) {
+        let mut absent = BTreeSet::new();
+        let mut spanning_ids = BTreeMap::new();
+        for doc in self.docs.values() {
+            absent.extend(doc.edges.spanning.iter().cloned());
+            for id in &doc.edges.spanning_ids {
+                let at = resolve(id);
+                absent.extend(at.clone());
+                spanning_ids.insert(id.clone(), at);
+            }
+        }
+        absent.retain(|path| !self.docs.contains_key(path));
+        self.absent = absent;
+        self.spanning_ids = spanning_ids;
     }
 }
 
@@ -187,17 +247,20 @@ impl InboundIndex {
 pub(crate) enum InboundPlan {
     /// No index to keep, or nothing in the set concerns it.
     Nothing,
-    /// The set only rewrote documents the index knows, without changing their
-    /// spanning entries: these are their new edges, to install with a fresh
-    /// stamp once they are on disk.
-    Update(Vec<(PathBuf, DocEdges)>),
+    /// The set's effect on what is reachable is accounted for: the documents
+    /// that moved away from these paths, and every document it wrote or moved
+    /// with its new edges, to install with a fresh stamp once on disk.
+    Update {
+        gone: Vec<PathBuf>,
+        docs: Vec<(PathBuf, DocEdges)>,
+    },
     /// The set may have changed what is reachable or how an id resolves.
     Drop,
 }
 
 /// The read-side half — resolving one document's links — needs no more than
 /// the graph, so it sits outside the mutation bounds.
-impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
+impl<FS: ReadStorage, IdP, Ix: IdIndex> Workspace<FS, IdP, Ix> {
     /// The links one document declares, resolved the way the verbs'
     /// per-document rewrites resolve them: path and id targets through
     /// [`resolve_link`](Self::resolve_link), aliases left unresolved — the
@@ -212,18 +275,11 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         let mut edges = DocEdges::default();
         for site in self.frontmatter_links(&meta) {
             let link = Link::parse(&site.raw);
-            let Target::Path(target) = self.resolve_link(path, &link) else {
-                continue;
-            };
-            if site.site.relation().is_some() && site.site.relation() == spanning {
-                edges.spanning.insert(target.clone());
-            }
-            edges.targets.entry(target).or_default().add(&link);
+            let is_spanning = site.site.relation().is_some() && site.site.relation() == spanning;
+            edges.add(&link, self.resolve_link(path, &link), is_spanning);
         }
         for body in self.graph().body_links(path, doc) {
-            if let Target::Path(target) = self.resolve_link(path, &body.link) {
-                edges.targets.entry(target).or_default().add(&body.link);
-            }
+            edges.add(&body.link, self.resolve_link(path, &body.link), false);
         }
         edges
     }
@@ -237,6 +293,14 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
             modified,
             len: meta.len(),
         }))
+    }
+
+    /// Where `id` resolves now, through the registry as it stands.
+    fn resolve_id(&self, id: &Id) -> Option<PathBuf> {
+        self.graph()
+            .index()
+            .resolve(id)
+            .map(|p| link::normalize(&p))
     }
 
     /// Whether every document the index remembers is as it was remembered,
@@ -253,7 +317,10 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
                 return Ok(false);
             }
         }
-        Ok(true)
+        Ok(index
+            .spanning_ids
+            .iter()
+            .all(|(id, at)| self.resolve_id(id) == *at))
     }
 }
 
@@ -302,7 +369,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         let root = self.spanning_root(&anchor, &inverse).await?;
         let census = self.census(&root).await?;
         let (index, stamped) = self.index_census(&root, &census).await?;
-        let sources = index.sources_of(moves, form);
+        let sources = index.sources_of(moves, form, &|id| self.resolve_id(id));
         // A backend with no modification times leaves nothing to validate
         // against, so nothing is kept: the next ask is a census again.
         *lock(&self.inbound) = stamped.then_some(index);
@@ -329,7 +396,9 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             *lock(&self.inbound) = None;
             return Ok(None);
         }
-        Ok(Some(index.sources_of(moves, form)))
+        Ok(Some(
+            index.sources_of(moves, form, &|id| self.resolve_id(id)),
+        ))
     }
 
     /// The inverse of a census just taken from `root`, stamped. Reads nothing
@@ -361,7 +430,6 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
 
         let mut stamped = true;
         let mut docs = BTreeMap::new();
-        let mut absent = BTreeSet::new();
         for path in visited {
             // A document the walk could not read has no links to remember,
             // and a stamp that will change when it is repaired.
@@ -371,29 +439,54 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             };
             let stamp = self.stamp(&path).await.ok().flatten();
             stamped &= stamp.is_some();
-            absent.extend(edges.spanning.iter().cloned());
             docs.insert(path, IndexedDoc { stamp, edges });
         }
-        absent.retain(|path| !docs.contains_key(path));
-        Ok((InboundIndex { docs, absent }, stamped))
+        let mut index = InboundIndex {
+            docs,
+            absent: BTreeSet::new(),
+            spanning_ids: BTreeMap::new(),
+        };
+        index.derive(&|id| self.resolve_id(id));
+        Ok((index, stamped))
     }
 
     /// Decide what landing `cs` will do to the index, from the staged bytes.
     /// Called before the apply, so the decision is made against the index the
-    /// set was computed over.
-    pub(crate) fn plan_inbound(&self, cs: &ChangeSet) -> InboundPlan {
+    /// set was computed over — and after the op has moved the registry in
+    /// memory, so an id resolves here as it will once the set has landed.
+    ///
+    /// `registry` is the registry's own document when the set writes it: a
+    /// write the index need not know, since it keeps ids unresolved.
+    ///
+    /// The set is played over the index rather than the index dropped for any
+    /// change to the tree. A known document that moves takes its entry with
+    /// it; a document written gets the edges its staged bytes declare; a
+    /// document nothing reached before is taken in when a spanning entry the
+    /// set wrote reaches it, or it was one the index knew to be absent. What
+    /// it cannot account for drops the index, as before: a removal, a copy, a
+    /// file moved that it does not know, a spanning entry taken away from a
+    /// document still there, one added to a document it has not read, or a
+    /// spanning id that has come to resolve somewhere the moves do not say.
+    pub(crate) fn plan_inbound(&self, cs: &ChangeSet, registry: Option<&Path>) -> InboundPlan {
         let guard = lock(&self.inbound);
         let Some(index) = guard.as_ref() else {
             return InboundPlan::Nothing;
         };
-        let mut updates = Vec::new();
+        // Known documents moved by this set: where each went.
+        let mut moved: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+        // Every document written, by where it is once the set lands.
+        let mut written: BTreeMap<PathBuf, DocEdges> = BTreeMap::new();
+        let known = |moved: &BTreeMap<PathBuf, PathBuf>, path: &Path| {
+            (index.docs.contains_key(path) && !moved.contains_key(path))
+                || moved.values().any(|to| to == path)
+        };
         for op in cs.ops() {
             match op {
                 FileOp::Write { path, bytes } => {
                     let path = link::normalize(path);
-                    let Some(known) = index.docs.get(&path) else {
-                        return InboundPlan::Drop;
-                    };
+                    if registry == Some(path.as_path()) && !known(&moved, &path) {
+                        continue;
+                    }
                     let parsed = std::str::from_utf8(bytes)
                         .ok()
                         .and_then(|text| Document::parse(&path, text).ok());
@@ -401,34 +494,135 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
                         return InboundPlan::Drop;
                     };
                     let edges = self.edges_of(&path, &doc);
-                    if edges.spanning != known.edges.spanning {
+                    written.insert(path, edges);
+                }
+                FileOp::Rename { from, to } => {
+                    let (from, to) = (link::normalize(from), link::normalize(to));
+                    // Only a known document, unwritten so far, moving onto
+                    // ground the index does not hold: anything else is a
+                    // payload, a body file, or a chain this does not follow.
+                    if written.contains_key(&from)
+                        || !known(&moved, &from)
+                        || known(&moved, &to)
+                        || index.absent.contains(&to)
+                    {
                         return InboundPlan::Drop;
                     }
-                    updates.push((path, edges));
+                    let origin = moved
+                        .iter()
+                        .find(|(_, at)| **at == from)
+                        .map(|(origin, _)| origin.clone())
+                        .unwrap_or(from);
+                    moved.insert(origin, to);
                 }
                 // A mode bit changes no link.
                 FileOp::SetExecutable { .. } => {}
                 _ => return InboundPlan::Drop,
             }
         }
-        if updates.is_empty() {
-            InboundPlan::Nothing
-        } else {
-            InboundPlan::Update(updates)
+        if written.is_empty() && moved.is_empty() {
+            return InboundPlan::Nothing;
+        }
+        // A document moved is written where it lands: its relative links are
+        // spelled for there, and edges read for where it was would be wrong.
+        if moved.values().any(|to| !written.contains_key(to)) {
+            return InboundPlan::Drop;
+        }
+        let landed = |path: &PathBuf| moved.get(path).cloned().unwrap_or_else(|| path.clone());
+        let origin_of = |path: &Path| {
+            moved
+                .iter()
+                .find(|(_, to)| to.as_path() == path)
+                .map(|(from, _)| from.clone())
+                .unwrap_or_else(|| path.to_path_buf())
+        };
+
+        // Which written documents the tree reaches once the set lands, and
+        // whether every spanning entry the set changed is accounted for.
+        let mut joined: BTreeSet<PathBuf> = BTreeSet::new();
+        for (path, edges) in &written {
+            if !known(&moved, path) {
+                continue;
+            }
+            let before = &index.docs[&origin_of(path)].edges;
+            let was: BTreeSet<PathBuf> = before.spanning.iter().map(landed).collect();
+            for gone in was.difference(&edges.spanning) {
+                if known(&moved, gone) {
+                    return InboundPlan::Drop;
+                }
+            }
+            let added = edges.spanning.difference(&was).cloned().map(Some).chain(
+                edges
+                    .spanning_ids
+                    .difference(&before.spanning_ids)
+                    .map(|id| self.resolve_id(id)),
+            );
+            for target in added.flatten() {
+                if known(&moved, &target) || index.absent.contains(&target) {
+                    continue;
+                }
+                if !written.contains_key(&target) {
+                    return InboundPlan::Drop;
+                }
+                joined.insert(target);
+            }
+            for id in before.spanning_ids.difference(&edges.spanning_ids) {
+                if self.resolve_id(id).is_some_and(|at| known(&moved, &at)) {
+                    return InboundPlan::Drop;
+                }
+            }
+        }
+        // A document that was absent and is written now is in the tree.
+        joined.extend(
+            written
+                .keys()
+                .filter(|path| !known(&moved, path) && index.absent.contains(*path))
+                .cloned(),
+        );
+        // Every spanning id resolves where it did, or where its document went.
+        for (id, at) in &index.spanning_ids {
+            let now = self.resolve_id(id);
+            let expected = at.as_ref().map(landed);
+            if now != expected && !(at.is_none() && now.is_none()) {
+                return InboundPlan::Drop;
+            }
+        }
+        let mut docs = Vec::new();
+        for (path, edges) in written {
+            if known(&moved, &path) {
+                docs.push((path, edges));
+            } else if joined.contains(&path) {
+                // A document joining the tree brings no subtree of its own
+                // that this has read: one that does is a census's to find.
+                if !edges.spanning.is_empty() || !edges.spanning_ids.is_empty() {
+                    return InboundPlan::Drop;
+                }
+                docs.push((path, edges));
+            } else {
+                // Written, and nothing in the tree reaches it: not the
+                // census's either, unless it is something this cannot see —
+                // a separated document's body, a configuration.
+                return InboundPlan::Drop;
+            }
+        }
+        InboundPlan::Update {
+            gone: moved.into_keys().collect(),
+            docs,
         }
     }
 
     /// Carry out a [`plan_inbound`](Self::plan_inbound) decision now that its
-    /// set has landed: install the rewritten documents' edges under the stamps
-    /// they now carry on disk, or drop the index.
+    /// set has landed: move the moved documents' entries, install the written
+    /// documents' edges under the stamps they now carry on disk, and work out
+    /// again what is absent; or drop the index.
     pub(crate) async fn settle_inbound(&self, plan: InboundPlan) {
-        let updates = match plan {
+        let (gone, updates) = match plan {
             InboundPlan::Nothing => return,
             InboundPlan::Drop => {
                 self.forget_inbound();
                 return;
             }
-            InboundPlan::Update(updates) => updates,
+            InboundPlan::Update { gone, docs } => (gone, docs),
         };
         let mut stamps = Vec::with_capacity(updates.len());
         for (path, edges) in updates {
@@ -447,9 +641,13 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             }
         }
         if let Some(index) = lock(&self.inbound).as_mut() {
+            for path in gone {
+                index.docs.remove(&path);
+            }
             for (path, doc) in stamps {
                 index.docs.insert(path, doc);
             }
+            index.derive(&|id| self.resolve_id(id));
         }
     }
 
@@ -577,9 +775,13 @@ mod tests {
             "an indexed ask announces nothing"
         );
 
-        // A rename drops the index; the next ask is one more pass, again
-        // closed before anything moves.
-        block_on(w.rename(Path::new("b.md"), Path::new("bb.md"))).unwrap();
+        // An edit behind prov's back drops the index; the next ask is one
+        // more pass, again closed before anything moves.
+        write(
+            &dir,
+            "b.md",
+            "---\ntitle: B again\npart_of: '[Root](index.md)'\n---\n",
+        );
         assert_eq!(block_on(w.retitle(Path::new("c.md"), "C four")).unwrap(), 2);
         assert_eq!(
             hook.log.lock().unwrap()[2..],
@@ -641,10 +843,104 @@ mod tests {
         assert!(read(&dir, "index.md").contains("[C two](/d.md)"));
         assert!(read(&dir, "a.md").contains("[C two](/d.md)"));
 
-        // A move changes the structure, so the index is gone; the next ask
-        // censuses again and reads b.md.
+        // The move is played over the index, so the next ask is answered
+        // from it: b.md is not read again.
         assert_eq!(block_on(w.retitle(Path::new("d.md"), "D")).unwrap(), 2);
-        assert_eq!(fs.doc_reads(&dir, "b.md"), 2, "a rename drops the index");
+        assert_eq!(fs.doc_reads(&dir, "b.md"), 1, "a rename kept the index");
+    }
+
+    /// A workspace whose registry is a document, and whose every new
+    /// document is given an id: each create and each move writes the
+    /// registry, as diaryx's do.
+    fn hosted(dir: &Path, fs: CountingFs) -> Workspace<CountingFs, Minter, FileIndex> {
+        let host = "registry.yaml";
+        if !dir.join(host).exists() {
+            write(dir, host, "title: ID registry\n");
+        }
+        let text = read(dir, host);
+        Workspace::builder(fs)
+            .root(dir)
+            .identity(Minter::eager(7))
+            .index(FileIndex::parse(Path::new(host), &text).unwrap())
+            .build()
+    }
+
+    /// Every document's inbound sources, in both forms, as the index answers
+    /// them and as a census does, which must agree.
+    fn answers_as_a_census(w: &Workspace<CountingFs, Minter, FileIndex>, docs: &[&str]) {
+        assert!(lock(&w.inbound).is_some(), "the index was dropped");
+        for form in [Form::Path, Form::Any] {
+            let indexed: Vec<_> = docs
+                .iter()
+                .map(|d| block_on(w.inbound_sources(Path::new(d), form)).unwrap())
+                .collect();
+            w.forget_inbound();
+            let censused: Vec<_> = docs
+                .iter()
+                .map(|d| block_on(w.inbound_sources(Path::new(d), form)).unwrap())
+                .collect();
+            assert_eq!(indexed, censused, "{form:?}");
+        }
+    }
+
+    /// What a page's first child does in diaryx — the page moved into a
+    /// folder of its own, the child created inside it — and a page made on
+    /// the root, each writing the registry: the index is kept through all of
+    /// it, and answers as a census would.
+    #[test]
+    fn creates_and_moves_keep_the_index() {
+        let dir = tree("creates-and-moves");
+        let fs = CountingFs::default();
+        let mut w = hosted(&dir, fs.clone());
+        assert_eq!(block_on(w.retitle(Path::new("c.md"), "C two")).unwrap(), 2);
+        let all = ["index.md", "a.md", "b.md", "c.md"];
+        answers_as_a_census(&w, &all);
+
+        block_on(w.create_with_title(Path::new("d.md"), Path::new("index.md"), "D")).unwrap();
+        assert!(read(&dir, "registry.yaml").contains("d.md"));
+        answers_as_a_census(&w, &["index.md", "a.md", "c.md", "d.md"]);
+
+        let reads = fs.doc_reads(&dir, "b.md");
+        block_on(w.rename(Path::new("a.md"), Path::new("a/a.md"))).unwrap();
+        block_on(w.create_with_title(Path::new("a/e.md"), Path::new("a/a.md"), "E")).unwrap();
+        assert!(lock(&w.inbound).is_some(), "a move and a create kept it");
+        assert_eq!(fs.doc_reads(&dir, "b.md"), reads, "no census ran");
+        answers_as_a_census(&w, &["index.md", "a/a.md", "a/e.md", "c.md", "d.md"]);
+    }
+
+    /// A document its parent lists by `id:` moves, and the registry follows
+    /// it: the id now resolves where the document went, which the index
+    /// accounts for rather than dropping itself.
+    #[test]
+    fn a_child_listed_by_id_moves_and_the_index_follows() {
+        let dir = tree("by-id");
+        let fs = CountingFs::default();
+        let mut w = hosted(&dir, fs.clone());
+        block_on(w.create_with_title(Path::new("d.md"), Path::new("index.md"), "D")).unwrap();
+        let id = w.index().id_for_path(Path::new("d.md")).unwrap();
+        let root = read(&dir, "index.md");
+        let by_id = root.replace("(/d.md)", &format!("(id:{})", id.0));
+        assert_ne!(root, by_id, "{root}");
+        block_on(w.save_document("index.md", &by_id, None)).unwrap();
+        assert_eq!(block_on(w.retitle(Path::new("c.md"), "C two")).unwrap(), 2);
+        answers_as_a_census(&w, &["index.md", "c.md", "d.md"]);
+
+        block_on(w.rename(Path::new("d.md"), Path::new("d/d.md"))).unwrap();
+        assert!(read(&dir, "index.md").contains(&format!("id:{}", id.0)));
+        answers_as_a_census(&w, &["index.md", "c.md", "d/d.md"]);
+    }
+
+    /// A move the index cannot follow — a file it does not know — still
+    /// drops it, and the next ask is a census.
+    #[test]
+    fn a_file_the_index_does_not_know_moving_drops_it() {
+        let dir = tree("unknown-move");
+        write(&dir, "loose.md", "---\ntitle: Loose\n---\n");
+        let fs = CountingFs::default();
+        let mut w = hosted(&dir, fs.clone());
+        assert_eq!(block_on(w.retitle(Path::new("c.md"), "C two")).unwrap(), 2);
+        block_on(w.rename(Path::new("loose.md"), Path::new("elsewhere.md"))).unwrap();
+        assert!(lock(&w.inbound).is_none());
     }
 
     /// A write prov did not make is noticed by stat: a document edited behind
