@@ -88,7 +88,7 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         let Some(declarations) = config.fields.get(gate_field) else {
             return Ok(Vec::new());
         };
-        let scopes = self.field_scopes_of(root_doc, &config).await?;
+        let scopes = self.field_scopes_for(root_doc, &config, gate_field).await?;
         let Some(index) = scopes.index_for(&config, gate_field, root_doc) else {
             return Ok(Vec::new());
         };
@@ -145,7 +145,7 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         if declarations.iter().all(|d| d.vocabulary.is_none()) {
             return Ok(TermHolds::none());
         }
-        let scopes = self.field_scopes_of(root_doc, &config).await?;
+        let scopes = self.field_scopes_for(root_doc, &config, field).await?;
         let rows = prov_views::documents(self.graph(), root_doc)
             .await
             .map_err(|prov_views::Error::Graph(error)| error)?;
@@ -204,7 +204,7 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         // The vocabulary that governs the field where the walk starts: a gate
         // is read for the whole workspace, so its readership's terms are the
         // root's. A field whose terms are scoped deeper widens nothing here.
-        let scopes = self.field_scopes_of(root_doc, &config).await?;
+        let scopes = self.field_scopes_for(root_doc, &config, field).await?;
         let Some(index) = scopes.index_for(&config, field, root_doc) else {
             return Ok(reach);
         };

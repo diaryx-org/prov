@@ -162,37 +162,72 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         root_doc: &Path,
         config: &WorkspaceConfig,
     ) -> Result<FieldScopes> {
+        self.scopes_among(root_doc, config, None).await
+    }
+
+    /// [`field_scopes_of`](Self::field_scopes_of) for one field: only that
+    /// field's scoped declarations are resolved, so a reader with a question
+    /// about one field walks nothing on account of the others. The answer
+    /// governs `field` exactly as the whole one does, and knows no other.
+    pub async fn field_scopes_for(
+        &self,
+        root_doc: &Path,
+        config: &WorkspaceConfig,
+        field: &str,
+    ) -> Result<FieldScopes> {
+        self.scopes_among(root_doc, config, Some(field)).await
+    }
+
+    async fn scopes_among(
+        &self,
+        root_doc: &Path,
+        config: &WorkspaceConfig,
+        only: Option<&str>,
+    ) -> Result<FieldScopes> {
         let root_doc = link::normalize(root_doc);
         let mut out = FieldScopes::default();
         // The title index costs a scan, so it is built once, and only if some
         // anchor is a name.
         let mut titles: Option<TitleIndex> = None;
+        // Each anchor is walked once however many declarations hang under it:
+        // a corner of the tree that scopes seven fields is one subtree, not
+        // seven.
+        let mut walked: BTreeMap<&str, Resolved> = BTreeMap::new();
         for (field, declarations) in &config.fields {
+            if only.is_some_and(|only| only != field) {
+                continue;
+            }
             for (index, spec) in declarations.iter().enumerate() {
-                let Some(under) = &spec.under else { continue };
-                let tree = match self.resolve_anchor(&root_doc, under, &mut titles).await? {
-                    Ok(tree) => tree,
-                    Err(why) => {
-                        out.unresolved.push(Unresolved {
-                            field: field.clone(),
-                            index,
-                            under: under.clone(),
-                            why,
-                        });
-                        continue;
-                    }
+                let Some(under) = spec.under.as_deref() else {
+                    continue;
                 };
-                let anchor = tree.path.clone();
-                let mut members = BTreeSet::new();
-                for child in &tree.children {
-                    collect(child, &mut members);
+                if !walked.contains_key(under) {
+                    let resolved = self
+                        .resolve_anchor(&root_doc, under, &mut titles)
+                        .await?
+                        .map(|tree| {
+                            let mut members = BTreeSet::new();
+                            for child in &tree.children {
+                                collect(child, &mut members);
+                            }
+                            (tree.path, members)
+                        });
+                    walked.insert(under, resolved);
                 }
-                out.scopes.push(Scope {
-                    field: field.clone(),
-                    index,
-                    anchor,
-                    members,
-                });
+                match &walked[under] {
+                    Ok((anchor, members)) => out.scopes.push(Scope {
+                        field: field.clone(),
+                        index,
+                        anchor: anchor.clone(),
+                        members: members.clone(),
+                    }),
+                    Err(why) => out.unresolved.push(Unresolved {
+                        field: field.clone(),
+                        index,
+                        under: under.to_string(),
+                        why: why.clone(),
+                    }),
+                }
             }
         }
         Ok(out)
@@ -295,6 +330,10 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         )
     }
 }
+
+/// One anchor, walked: the document it names and every document below it, or
+/// why it names nothing.
+type Resolved = std::result::Result<(PathBuf, BTreeSet<PathBuf>), String>;
 
 /// Why an anchor that resolved to a path names nothing.
 const NO_DOCUMENT: &str = "no document exists there";
@@ -575,6 +614,56 @@ mod tests {
             Some(&Value::String("draft".into()))
         );
         assert_eq!(opening("index.md").get("status"), None);
+    }
+
+    /// Asked about one field, only that field's anchors are walked, and it is
+    /// governed as the whole answer governs it; a second field under an
+    /// anchor already walked takes the same members.
+    #[test]
+    fn one_fields_scopes_are_the_whole_answers_for_that_field() {
+        let dir = workspace("one-field");
+        let ws = Workspace::builder(StdFs).root(&dir).build();
+        let mut config = block_on(ws.effective_config(Path::new("index.md"))).unwrap();
+        let tasks_status = config.fields["status"][0].clone();
+        config
+            .fields
+            .insert("owner".to_string(), vec![tasks_status]);
+        let root = Path::new("index.md");
+        let all = block_on(ws.field_scopes_of(root, &config)).unwrap();
+        let status = block_on(ws.field_scopes_for(root, &config, "status")).unwrap();
+        let audience = block_on(ws.field_scopes_for(root, &config, "audience")).unwrap();
+
+        assert!(audience.scopes.is_empty());
+        assert_eq!(status.scopes.len(), 2);
+        assert!(status.scopes.iter().all(|s| s.field == "status"));
+        for doc in [
+            "index.md",
+            "readme.md",
+            "docs/tasks/tasks.md",
+            "docs/tasks/fix.md",
+            "docs/tasks/sub/deep.md",
+            "docs/proposals/idea.md",
+        ] {
+            let doc = Path::new(doc);
+            assert_eq!(
+                status.index_for(&config, "status", doc),
+                all.index_for(&config, "status", doc),
+                "{doc:?}"
+            );
+            assert_eq!(
+                audience.index_for(&config, "audience", doc),
+                all.index_for(&config, "audience", doc),
+                "{doc:?}"
+            );
+        }
+        let members = |field: &str| {
+            all.scopes
+                .iter()
+                .find(|s| s.field == field && s.index == 0)
+                .map(|s| (s.anchor.clone(), s.members.clone()))
+                .unwrap()
+        };
+        assert_eq!(members("owner"), members("status"));
     }
 
     /// The climb answers what a child opens with exactly as the scan does —
