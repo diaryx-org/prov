@@ -99,6 +99,12 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// rather than to holding the whole tree in memory at once.
 const BUDGET: usize = 32 * 1024 * 1024;
 
+/// How much frontmatter one memo may hold for documents remembered by their
+/// [`Head`] alone, by the length of the block it was parsed from. An
+/// allowance of its own, since a head is what a document past [`BUDGET`]
+/// leaves behind.
+const HEAD_BUDGET: usize = 32 * 1024 * 1024;
+
 /// The largest single document worth remembering. A file this big is rare
 /// enough that keeping it would evict nothing useful and buy nothing.
 const MAX_DOCUMENT: usize = 1024 * 1024;
@@ -214,6 +220,42 @@ fn discard(
     drop(remembered);
 }
 
+/// A document's metadata without its prose: what is remembered of a
+/// document the memo has no room to keep whole.
+///
+/// The budget is counted in text, and a document's text is nearly all body.
+/// A walk of the containment tree reads the body of none of them: it wants a
+/// title and the children. So a workspace whose text is several times the
+/// budget — a library of scripture and conference talks, 200 MiB in twenty
+/// thousand documents — spent the budget on the first sixth of the tree and
+/// then read and parsed every other document where it met it, one at a time,
+/// and again in each pass that asked. Its frontmatter, all of it, is a few
+/// megabytes.
+///
+/// Handed out only to a reader that asks for the metadata alone
+/// ([`Graph::head`](crate::graph::Graph::head)): a [`Loaded`] is never made
+/// from one.
+#[derive(Debug)]
+pub struct Head {
+    /// The parsed metadata, as [`Document::meta`](crate::document::Document::meta).
+    pub meta: crate::meta::Value,
+    /// Where it was found, as [`Document::carrier`](crate::document::Document::carrier).
+    pub carrier: Option<crate::document::MetaCarrier>,
+    /// The length of what it was parsed from, against [`HEAD_BUDGET`].
+    weight: usize,
+}
+
+impl Head {
+    /// The head of `doc`, which was parsed from `text`, leaving its prose.
+    pub(crate) fn of(text: &str, doc: crate::document::Document) -> Self {
+        Head {
+            weight: text.len().saturating_sub(doc.body.len()),
+            meta: doc.meta,
+            carrier: doc.carrier,
+        }
+    }
+}
+
 /// One document as read, shared with whoever asked for it, and once someone
 /// has asked, the links in its body.
 #[derive(Debug)]
@@ -253,6 +295,10 @@ pub struct ReadMemo {
     dirs: FastMap<OsString, Arc<DirNames>>,
     /// Text and listing names held, against [`BUDGET`].
     bytes: usize,
+    /// The documents remembered by their metadata alone — see [`Head`].
+    heads: FastMap<OsString, Arc<Head>>,
+    /// Frontmatter held in [`heads`](Self::heads), against [`HEAD_BUDGET`].
+    head_bytes: usize,
 }
 
 impl ReadMemo {
@@ -358,12 +404,13 @@ impl ReadMemo {
         }
     }
 
-    /// Remember what `path` read as. A no-op outside a scope, over the
-    /// per-document ceiling, or once the budget is spent.
-    pub(crate) fn remember(&mut self, path: &Path, read: Arc<Loaded>) {
+    /// Remember what `path` read as, and say whether it was kept. Not kept
+    /// outside a scope, over the per-document ceiling, or once the budget is
+    /// spent.
+    pub(crate) fn remember(&mut self, path: &Path, read: Arc<Loaded>) -> bool {
         let len = read.text.len();
         if self.depth == 0 || len > MAX_DOCUMENT || self.bytes + len > BUDGET {
-            return;
+            return false;
         }
         self.bytes += len;
         let remembered = Remembered {
@@ -373,6 +420,51 @@ impl ReadMemo {
         };
         if let Some(stale) = self.docs.insert(path.as_os_str().to_owned(), remembered) {
             self.bytes -= stale.read.text.len();
+        }
+        // The whole document answers for its head from here on.
+        if let Some(head) = self.heads.remove(path.as_os_str()) {
+            self.head_bytes -= head.weight;
+        }
+        true
+    }
+
+    /// The metadata remembered for `path` on its own, if the document was
+    /// read this operation and not kept whole. `None` outside a scope.
+    pub(crate) fn head(&self, path: &Path) -> Option<Arc<Head>> {
+        if self.depth == 0 {
+            return None;
+        }
+        self.heads.get(path.as_os_str()).cloned()
+    }
+
+    /// Whether a read of `path`'s metadata would be answered here, by the
+    /// whole document or by its head.
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) fn holds_head(&self, path: &Path) -> bool {
+        self.depth > 0
+            && (self.docs.contains_key(path.as_os_str())
+                || self.heads.contains_key(path.as_os_str()))
+    }
+
+    /// Whether the allowance for heads is spent, as [`spent`](Self::spent)
+    /// says it of the budget for whole documents.
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) fn heads_spent(&self) -> bool {
+        self.head_bytes + MAX_DOCUMENT > HEAD_BUDGET
+    }
+
+    /// Remember `path`'s metadata alone. A no-op outside a scope, once the
+    /// allowance for heads is spent, or for a document remembered whole.
+    pub(crate) fn remember_head(&mut self, path: &Path, head: Arc<Head>) {
+        if self.depth == 0
+            || self.head_bytes + head.weight > HEAD_BUDGET
+            || self.docs.contains_key(path.as_os_str())
+        {
+            return;
+        }
+        self.head_bytes += head.weight;
+        if let Some(stale) = self.heads.insert(path.as_os_str().to_owned(), head) {
+            self.head_bytes -= stale.weight;
         }
     }
 
@@ -410,6 +502,9 @@ impl ReadMemo {
         if let Some(forgotten) = self.docs.remove(path.as_os_str()) {
             self.bytes -= forgotten.read.text.len();
         }
+        if let Some(forgotten) = self.heads.remove(path.as_os_str()) {
+            self.head_bytes -= forgotten.weight;
+        }
         for dir in path.ancestors().skip(1) {
             if let Some(names) = self.dirs.remove(dir.as_os_str()) {
                 self.bytes -= names.weight();
@@ -421,6 +516,8 @@ impl ReadMemo {
         let docs = std::mem::take(&mut self.docs);
         let dirs = std::mem::take(&mut self.dirs);
         self.bytes = 0;
+        self.heads = FastMap::default();
+        self.head_bytes = 0;
         discard((docs, dirs));
     }
 
@@ -428,6 +525,12 @@ impl ReadMemo {
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.docs.len()
+    }
+
+    /// How many documents are remembered by their head alone, likewise.
+    #[cfg(test)]
+    pub(crate) fn heads_len(&self) -> usize {
+        self.heads.len()
     }
 
     /// How many directory listings are remembered, likewise.
@@ -707,5 +810,49 @@ mod tests {
             }),
         );
         assert_eq!(memo.len(), 0);
+    }
+    fn head(text: &str) -> Arc<Head> {
+        Arc::new(Head::of(text, doc(text)))
+    }
+
+    #[test]
+    fn a_head_is_remembered_for_a_scope_and_weighs_its_frontmatter() {
+        let mut memo = ReadMemo::default();
+        let text = "---\ntitle: A\n---\nprose that is not kept\n";
+        memo.remember_head(Path::new("a.md"), head(text));
+        assert_eq!(memo.heads_len(), 0, "nothing outside a scope");
+
+        memo.enter();
+        memo.remember_head(Path::new("a.md"), head(text));
+        let kept = memo.head(Path::new("a.md")).unwrap();
+        assert_eq!(
+            kept.meta.get("title").and_then(crate::meta::Value::as_str),
+            Some("A")
+        );
+        assert_eq!(memo.head_bytes, "---\ntitle: A\n---\n".len());
+        assert!(
+            memo.get(Path::new("a.md")).is_none(),
+            "a head is no document"
+        );
+
+        memo.forget(Path::new("a.md"));
+        assert_eq!((memo.heads_len(), memo.head_bytes), (0, 0));
+
+        memo.remember_head(Path::new("a.md"), head(text));
+        memo.leave();
+        assert_eq!((memo.heads_len(), memo.head_bytes), (0, 0));
+    }
+
+    #[test]
+    fn a_document_remembered_whole_answers_for_its_head() {
+        let mut memo = ReadMemo::default();
+        memo.enter();
+        let text = "---\ntitle: A\n---\nprose\n";
+        memo.remember_head(Path::new("a.md"), head(text));
+        assert!(memo.remember(Path::new("a.md"), loaded(text)));
+        assert_eq!((memo.heads_len(), memo.head_bytes), (0, 0));
+        // And is not then remembered a second way.
+        memo.remember_head(Path::new("a.md"), head(text));
+        assert_eq!(memo.heads_len(), 0);
     }
 }

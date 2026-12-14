@@ -31,7 +31,71 @@ pub(crate) type Prefetched = (
     Vec<super::prepare::Pre>,
 );
 
+/// A document's metadata, as [`Graph::head`] found it: the whole document
+/// where the read memo holds it or had room for it, and otherwise the
+/// metadata alone ([`Head`](crate::memo::Head)).
+#[derive(Debug, Clone)]
+pub enum Headed {
+    /// The document as [`Graph::read`] gives it.
+    Whole(Arc<Loaded>),
+    /// Its metadata, the prose left unread or let go.
+    Head(Arc<crate::memo::Head>),
+}
+
+impl Headed {
+    /// The document's parsed metadata.
+    pub fn meta(&self) -> &crate::meta::Value {
+        match self {
+            Headed::Whole(read) => &read.doc.meta,
+            Headed::Head(head) => &head.meta,
+        }
+    }
+
+    /// The raw `manifest` pointer, as
+    /// [`Document::manifest_attr`] reads it.
+    pub fn manifest_attr(&self) -> Option<&str> {
+        self.meta()
+            .get(crate::manifest::MANIFEST_KEY)
+            .and_then(crate::meta::Value::as_str)
+    }
+}
+
 impl<FS: ReadStorage, Ix> Graph<FS, Ix> {
+    /// The metadata of the workspace-relative document at `path`: what a
+    /// reader that looks at no prose should ask in place of
+    /// [`read`](Self::read).
+    ///
+    /// The same read and the same parse, clamped the same way and failing
+    /// the same way. What differs is what is kept of a document the read
+    /// memo has no room for. `read` keeps nothing of it, so each pass that
+    /// meets it reads and parses it again; this keeps its metadata
+    /// ([`Head`](crate::memo::Head)), which is small, and the next reader
+    /// that asks only for that is answered from it. On a workspace whose
+    /// text is several times the memo's budget that is most documents.
+    pub async fn head(&self, path: &Path) -> Result<Headed> {
+        if link::escapes_root(path) {
+            return Err(Error::Escape(path.to_path_buf()));
+        }
+        if let Some(hit) = self.memo_hit(path) {
+            return Ok(Headed::Whole(hit));
+        }
+        if let Some(hit) = self.memo_head(path) {
+            return Ok(Headed::Head(hit));
+        }
+        let text = self.fs().read_to_string(&self.root().join(path)).await?;
+        let doc = Document::parse(path, &text)?;
+        let read = Arc::new(Loaded { text, doc });
+        if self.memo_remember(path, Arc::clone(&read)) {
+            return Ok(Headed::Whole(read));
+        }
+        // No room for it whole (or no scope open, and then nothing is kept
+        // and this is the only reader): its metadata alone.
+        let Loaded { text, doc } = Arc::try_unwrap(read).unwrap_or_else(|shared| (*shared).clone());
+        let head = Arc::new(crate::memo::Head::of(&text, doc));
+        self.memo_remember_head(path, Arc::clone(&head));
+        Ok(Headed::Head(head))
+    }
+
     /// Read and parse the workspace-relative document at `path`, returning the
     /// raw text alongside. The building block traversal, validation, and
     /// mutation share.
@@ -208,6 +272,90 @@ impl<FS: ReadStorage, Ix> Graph<FS, Ix> {
             self.memo_remember_all(parsed);
             children
         }
+    }
+
+    /// [`prefetch`](Self::prefetch) for a reader of metadata alone, once the
+    /// memo has no room for whole documents: the documents at `paths` this
+    /// operation holds nothing of are read, parsed on rayon's pool, and
+    /// remembered by their [`Head`](crate::memo::Head), so that the
+    /// [`head`](Self::head) each will get is answered from the memo.
+    ///
+    /// A few hundred at a time, so that the text held at once is that many
+    /// documents' and not a level's: a level of a large workspace is most of
+    /// it. Returns where each document's spanning links lead, as `prefetch`
+    /// does. A batch too small for the pool is read in place and returns
+    /// nothing, as there.
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) async fn prefetch_heads(
+        &self,
+        paths: impl IntoIterator<Item = PathBuf>,
+    ) -> Vec<(PathBuf, Vec<super::prepare::Pre>)> {
+        use rayon::prelude::*;
+
+        /// How many documents' text is held at once.
+        const AT_ONCE: usize = 512;
+
+        if rayon::current_thread_index().is_some() || !self.memo_in_scope() {
+            return Vec::new();
+        }
+        let mut asked = crate::hash::FastSet::default();
+        let wanted: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| {
+                !link::escapes_root(path)
+                    && !self.memo_holds_head(path)
+                    && asked.insert(path.clone())
+            })
+            .collect();
+        if wanted.len() < PARALLEL_BATCH {
+            for path in wanted {
+                let _ = self.head(&path).await;
+            }
+            return Vec::new();
+        }
+        let settings = &self.settings;
+        let parse = |path: PathBuf, text: String| {
+            let doc = Document::parse(&path, &text).ok()?;
+            let children = super::prepare::spanning_children(settings, &path, &doc);
+            let head = Arc::new(crate::memo::Head::of(&text, doc));
+            Some((path, head, children))
+        };
+        let mut children = Vec::with_capacity(wanted.len());
+        for batch in wanted.chunks(AT_ONCE) {
+            if self.memo_heads_spent() {
+                break;
+            }
+            let parsed: Vec<_> = match self.fs().shared_reader() {
+                Some(reader) => {
+                    let root = self.root();
+                    batch
+                        .par_iter()
+                        .filter_map(|path| {
+                            let text = reader.read_to_string(&root.join(path)).ok()?;
+                            parse(path.clone(), text)
+                        })
+                        .collect()
+                }
+                None => {
+                    let mut read = Vec::with_capacity(batch.len());
+                    for path in batch {
+                        if let Ok(text) = self.fs().read_to_string(&self.root().join(path)).await {
+                            read.push((path.clone(), text));
+                        }
+                    }
+                    read.into_par_iter()
+                        .filter_map(|(path, text)| parse(path, text))
+                        .collect()
+                }
+            };
+            let mut heads = Vec::with_capacity(parsed.len());
+            for (path, head, leads) in parsed {
+                children.push((path.clone(), leads));
+                heads.push((path, head));
+            }
+            self.memo_remember_heads(heads);
+        }
+        children
     }
 
     /// List the directories `dirs` that this operation has not listed yet, on
@@ -490,6 +638,89 @@ title: N
             let dir = PathBuf::from(format!("c{i}"));
             assert!(ws.memo_dir(&dir).is_some(), "{}", dir.display());
         }
+    }
+
+    /// Three children the memo will not keep whole (each over its ceiling
+    /// for one document), which stand for a workspace past its budget.
+    #[test]
+    fn a_tree_of_documents_the_memo_has_no_room_for_keeps_their_heads() {
+        let dir = tempdir("tree-heads");
+        let prose = "words ".repeat(200 * 1024);
+        let mut root = String::from("---\ntitle: Root\ncontents:\n");
+        for i in 0..3 {
+            root.push_str(&format!("- '[c{i}](/c{i}.md)'\n"));
+            write(
+                &dir,
+                &format!("c{i}.md"),
+                format!("---\ntitle: Child {i}\n---\n{prose}\n"),
+            );
+        }
+        root.push_str("---\n");
+        write(&dir, "README.md", &root);
+        let ws = Graph::new(StdFs, &dir, NoIndex, ReadSettings::default());
+
+        let _scope = ws.read_scope();
+        let tree = block_on(ws.tree("README.md")).unwrap();
+        let titles: Vec<_> = tree.children.iter().map(|c| c.title.clone()).collect();
+        assert_eq!(
+            titles,
+            (0..3)
+                .map(|i| Some(format!("Child {i}")))
+                .collect::<Vec<_>>()
+        );
+        // Each was read once and is remembered by its metadata alone.
+        assert_eq!(crate::memo::lock(&ws.memo).heads_len(), 3);
+        let child = Path::new("c1.md");
+        assert!(ws.memo_hit(child).is_none());
+        let Headed::Head(first) = block_on(ws.head(child)).unwrap() else {
+            panic!("a document with no room is answered by its head");
+        };
+        let Headed::Head(again) = block_on(ws.head(child)).unwrap() else {
+            panic!("and again");
+        };
+        assert!(Arc::ptr_eq(&first, &again));
+        // A reader of the prose still reads the document itself.
+        let whole = block_on(ws.read(child)).unwrap();
+        assert!(whole.doc.body.starts_with("words words"));
+    }
+
+    /// A batch large enough for the pool, read ahead by head alone.
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    #[test]
+    fn a_head_prefetch_remembers_heads_and_says_where_each_leads() {
+        let dir = tempdir("prefetch-heads");
+        let paths: Vec<PathBuf> = (0..PARALLEL_BATCH + 4)
+            .map(|i| {
+                let path = PathBuf::from(format!("n{i}.md"));
+                write(
+                    &dir,
+                    path.to_str().unwrap(),
+                    format!("---\ntitle: N{i}\ncontents:\n- '[l](/n{i}/leaf.md)'\n---\nprose\n"),
+                );
+                path
+            })
+            .collect();
+        // On the pool with a shared reader, and read in turn without one.
+        heads_read(
+            &Graph::new(StdFs, &dir, NoIndex, ReadSettings::default()),
+            &paths,
+        );
+        heads_read(
+            &Graph::new(OneAtATime, &dir, NoIndex, ReadSettings::default()),
+            &paths,
+        );
+    }
+
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    fn heads_read<FS: ReadStorage>(ws: &Graph<FS, NoIndex>, paths: &[PathBuf]) {
+        let _scope = ws.read_scope();
+        let asked = paths.iter().cloned().chain([PathBuf::from("gone.md")]);
+        let leads = block_on(ws.prefetch_heads(asked));
+        assert!(paths.iter().all(|path| ws.memo_holds_head(path)));
+        assert!(paths.iter().all(|path| !ws.memo_holds(path)));
+        assert!(!ws.memo_holds_head(Path::new("gone.md")));
+        assert_eq!(leads.len(), paths.len(), "the missing one leads nowhere");
+        assert!(leads.iter().all(|(_, children)| children.len() == 1));
     }
 
     #[cfg(all(feature = "parallel", not(target_family = "wasm")))]

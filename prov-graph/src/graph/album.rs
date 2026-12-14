@@ -50,10 +50,10 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// The album `node` declares, parsed. `None` when it declares neither
     /// `picks_from` nor `picks`.
     pub async fn album_of(&self, node: &Path) -> Result<Option<Album>> {
-        let read = self.read(node).await?;
-        let album = Album::from_meta(&read.doc.meta)
+        let read = self.head(node).await?;
+        let album = Album::from_meta(read.meta())
             .map_err(|e| Error::Structure(format!("{}: {e}", node.display())))?;
-        if album.is_some() && read.doc.manifest_attr().is_some() {
+        if album.is_some() && read.manifest_attr().is_some() {
             return Err(Error::Structure(format!(
                 "{}: declares both `manifest` and `{PICKS_FROM_KEY}`: a node covers a directory or picks from one, not both",
                 node.display()

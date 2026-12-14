@@ -326,8 +326,36 @@ impl<FS, Ix> Graph<FS, Ix> {
         crate::memo::lock(&self.memo).get(path)
     }
 
-    pub(crate) fn memo_remember(&self, path: &Path, read: Arc<crate::document::Loaded>) {
-        crate::memo::lock(&self.memo).remember(path, read);
+    pub(crate) fn memo_remember(&self, path: &Path, read: Arc<crate::document::Loaded>) -> bool {
+        crate::memo::lock(&self.memo).remember(path, read)
+    }
+
+    pub(crate) fn memo_head(&self, path: &Path) -> Option<Arc<crate::memo::Head>> {
+        crate::memo::lock(&self.memo).head(path)
+    }
+
+    pub(crate) fn memo_remember_head(&self, path: &Path, head: Arc<crate::memo::Head>) {
+        crate::memo::lock(&self.memo).remember_head(path, head);
+    }
+
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) fn memo_holds_head(&self, path: &Path) -> bool {
+        crate::memo::lock(&self.memo).holds_head(path)
+    }
+
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) fn memo_heads_spent(&self) -> bool {
+        crate::memo::lock(&self.memo).heads_spent()
+    }
+
+    /// Remember the heads a [`prefetch_heads`](Self::prefetch_heads) read,
+    /// under one lock.
+    #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+    pub(crate) fn memo_remember_heads(&self, read: Vec<(PathBuf, Arc<crate::memo::Head>)>) {
+        let mut memo = crate::memo::lock(&self.memo);
+        for (path, head) in read {
+            memo.remember_head(&path, head);
+        }
     }
 
     #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
@@ -387,13 +415,19 @@ impl<FS, Ix> Graph<FS, Ix> {
             if memo.holds(&path) {
                 continue;
             }
-            let kept = Arc::clone(&read);
-            memo.remember(&path, read);
+            if !memo.remember(&path, Arc::clone(&read)) {
+                // Read, and no room for it: its metadata is kept, so a
+                // reader of that alone does not read it again.
+                if let Ok(crate::document::Loaded { text, doc }) = Arc::try_unwrap(read) {
+                    memo.remember_head(&path, Arc::new(crate::memo::Head::of(&text, doc)));
+                }
+                continue;
+            }
             if let Some(links) = links {
-                memo.remember_links(&path, &kept.doc.body, links);
+                memo.remember_links(&path, &read.doc.body, links);
             }
             if let Some(prepared) = prepared {
-                memo.remember_prepared(&path, &kept, prepared);
+                memo.remember_prepared(&path, &read, prepared);
             }
         }
     }

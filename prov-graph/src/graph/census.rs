@@ -891,8 +891,11 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// reading them. The walk that follows is unchanged and meets what was
     /// read as memo hits, so its order and findings do not depend on this.
     ///
-    /// Stops when the memo's budget is spent, since a document read past it
-    /// is not kept; the walk then reads the rest itself. Does nothing where
+    /// When the memo's budget is spent, a document read past it is not
+    /// kept. With `links` it stops there, and the walk reads the rest
+    /// itself. Without, what the walk wants of each document is its metadata,
+    /// and the rest of the tree is read ahead into that alone
+    /// ([`prefetch_heads`](Self::prefetch_heads)). Does nothing where
     /// [`prefetch`](Self::prefetch) does nothing.
     pub(crate) async fn prefetch_tree(&self, start: &Path, links: bool) {
         #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
@@ -905,14 +908,23 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             };
             let mut seen: FastSet<PathBuf> = FastSet::default();
             let mut level = vec![link::normalize(start)];
-            while !level.is_empty() && !self.memo_spent() {
+            while !level.is_empty() {
+                // With the memo's budget spent, a walk that reads no prose
+                // (the tree's) is read ahead by its metadata alone; one that
+                // reads the links in each body has nothing to keep them
+                // beside, and reads the rest itself.
+                let heads = self.memo_spent();
+                if heads && (links || self.memo_heads_spent()) {
+                    break;
+                }
                 level.retain(|path| seen.insert(path.clone()));
                 // Where the pool's documents lead, worked out beside their parse.
-                let mut from_pool: crate::hash::FastMap<PathBuf, Vec<super::prepare::Pre>> = self
-                    .prefetch(level.iter().cloned(), links)
-                    .await
-                    .into_iter()
-                    .collect();
+                let read = match heads {
+                    true => self.prefetch_heads(level.iter().cloned()).await,
+                    false => self.prefetch(level.iter().cloned(), links).await,
+                };
+                let mut from_pool: crate::hash::FastMap<PathBuf, Vec<super::prepare::Pre>> =
+                    read.into_iter().collect();
                 let mut next = Vec::new();
                 for path in &level {
                     if let Some(children) = from_pool.remove(path) {
@@ -924,12 +936,15 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
                         );
                         continue;
                     }
-                    let Some(read) = self.memo_hit(path) else {
-                        continue;
+                    let read = match self.memo_hit(path) {
+                        Some(read) => super::load::Headed::Whole(read),
+                        None => match self.memo_head(path) {
+                            Some(head) => super::load::Headed::Head(head),
+                            None => continue,
+                        },
                     };
                     let children = read
-                        .doc
-                        .meta
+                        .meta()
                         .get(&spanning)
                         .map(crate::meta::Value::link_strings)
                         .unwrap_or_default();

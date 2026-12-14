@@ -50,9 +50,9 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// a markdown carrier has no stable home for them and is refused here, at
     /// the one choke point every reader passes through.
     pub async fn manifest_of(&self, node: &Path) -> Result<Option<(PathBuf, Manifest)>> {
-        let read = self.read(node).await?;
-        let doc = &read.doc;
-        let Some(raw) = doc.manifest_attr() else {
+        // A node's metadata says whether it has one, and most have none.
+        let read = self.head(node).await?;
+        let Some(raw) = read.manifest_attr() else {
             return Ok(None);
         };
         let path = link::resolve(node, raw);

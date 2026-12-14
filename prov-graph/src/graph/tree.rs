@@ -222,7 +222,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             // first also meant stat-ing an escaping target (`../../etc/passwd`)
             // before `load`'s root clamp got to refuse it; now the clamp is
             // first.
-            let read = match self.read(&path).await {
+            // Its metadata is all a node is made from: see `Graph::head`.
+            let read = match self.head(&path).await {
                 Ok(read) => read,
                 Err(e) if is_missing(&e) => {
                     return Ok(Node {
@@ -243,9 +244,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
                     });
                 }
             };
-            let doc = &read.doc;
-            let meta = fig::Value::from(&doc.meta);
-            let title = doc.meta.get("title").and_then(crate::title::title_text);
+            let meta = fig::Value::from(read.meta());
+            let title = read.meta().get("title").and_then(crate::title::title_text);
 
             trail.push(path.clone());
             let mut children = Vec::new();
