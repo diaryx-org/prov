@@ -93,10 +93,10 @@ pub use prov_graph::{
     Graph, Id, IdIndex, IdStorage, Link, LinkSite, LinkStyle, Manifest, ManifestEntry, Mapping,
     MetaCarrier, MetaFormat, Metadata, NoIndex, NoPeers, Node, NodeKind, Notation, PathStyle,
     PeerLocation, PeerLookup, PeerResolver, ReadScope, ReadSettings, ReadStorage, ReferenceStyle,
-    Relation, RelationSet, Resolution, Result, StdFs, StructuralFact, Target, TitleIndex,
-    TitleMatch, TreeOptions, Unconfirmed, Value, Walk, Wikilink, Wrapper, block_on, code_spans,
-    embed_carrier, embed_style_of, escapes_root, format_link, is_opaque_payload, path_to_title,
-    reachable_set, render_html, require_whole_file,
+    Relation, RelationSet, Resolution, Result, SharedRead, StdFs, StructuralFact, Target,
+    TitleIndex, TitleMatch, TreeOptions, Unconfirmed, Value, Walk, Wikilink, Wrapper, block_on,
+    code_spans, embed_carrier, embed_style_of, escapes_root, format_link, is_opaque_payload,
+    path_to_title, reachable_set, render_html, require_whole_file,
 };
 /// The read core's modules, re-exported at their original paths so `prov`'s
 /// public API is exactly what it was before the split.
@@ -120,7 +120,7 @@ pub use prov_store::{
 /// depend on the first without linking the second, and are rejoined here
 /// because `prov` is the layer that does both.
 pub mod fs {
-    pub use prov_graph::fs::{DirEntry, FileType, Metadata, ReadStorage, StdFs};
+    pub use prov_graph::fs::{DirEntry, FileType, Metadata, ReadStorage, SharedRead, StdFs};
     pub use prov_store::fs::{
         Capabilities, Durability, InMemoryFs, Storage, SyncGuarantee, memory,
     };

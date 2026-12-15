@@ -1309,6 +1309,24 @@ fn label_range(body: &str, found: &BodyLink) -> Option<Range<usize>> {
 
 /// [`scan_body_links`] without the lexical guard: every body parsed.
 fn parse_body_links(path: &Path, body: &str) -> Vec<BodyLink> {
+    scan_body(path, body).links
+}
+
+/// What one parse of a body says to a reader of its references: see
+/// [`scan_body`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BodyScan {
+    /// Every link and image, as [`scan_body_links`] returns them.
+    pub links: Vec<BodyLink>,
+    /// Every span that is code or raw markup, as
+    /// [`code_spans`](crate::content::code_spans) returns them; empty for a
+    /// body with no grammar, or one that does not parse.
+    pub code: Vec<Range<usize>>,
+}
+
+/// The links of `body` and its code spans together, in one parse, for a caller
+/// with a scan of its own to hold to the code mask beside the links.
+pub fn scan_body(path: &Path, body: &str) -> BodyScan {
     // No grammar for this extension, or a parse that failed: the lexical scan
     // over the whole body, and no markdown links — exactly what the two finders
     // degrade to on their own.
@@ -1358,7 +1376,10 @@ fn parse_body_links(path: &Path, body: &str) -> Vec<BodyLink> {
         out.push(BodyLink { link, span, image });
     }
     out.sort_by_key(|b| b.span.start);
-    out
+    BodyScan {
+        links: out,
+        code: spans.code,
+    }
 }
 
 /// The spans of markdown/djot inline links in `body`, via `twig` — empty when
@@ -1514,6 +1535,28 @@ pub fn relative(from_dir: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_scan_gives_the_links_and_the_code_the_two_give() {
+        for (name, body) in [
+            (
+                "a.md",
+                "`[x](y.md)` [[z]] ![p](q.png)\n\n```\n[[no]]\n```\n",
+            ),
+            ("a.dj", "`(x)` [a](b.dj)\n\n``` =html\n<i>\n```\n"),
+            ("a.html", "<a href=\"b.html\">b</a> [[c]]"),
+            ("a.txt", "[[c]] and `code`"),
+            ("a.md", "nothing to find, `code` aside"),
+        ] {
+            let path = Path::new(name);
+            let scan = scan_body(path, body);
+            assert_eq!(scan.links, scan_body_links(path, body), "{body}");
+            let code = crate::content::ContentFormat::from_extension(path)
+                .and_then(|format| crate::content::code_spans(body, format).ok())
+                .unwrap_or_default();
+            assert_eq!(scan.code, code, "{body}");
+        }
+    }
     use std::path::Component;
 
     #[test]

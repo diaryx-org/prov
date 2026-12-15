@@ -491,19 +491,34 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
         start: impl AsRef<Path>,
         parked: &[PathBuf],
     ) -> Result<BTreeSet<PathBuf>> {
-        let start = link::normalize(start);
-        let Walk {
-            census,
-            content_bodies,
-            ..
-        } = self.walk(&start, parked).await?;
-        let mut files = BTreeSet::new();
-        for path in reachable_set(&start, &census, &content_bodies) {
-            if self.fs().try_exists(&self.root().join(&path)).await? {
-                files.insert(path);
+        let mut files = Vec::new();
+        for path in self.reachable_within(start, parked).await?.iter() {
+            if self.fs().try_exists(&self.root().join(path)).await? {
+                files.push(path.clone());
             }
         }
-        Ok(files)
+        Ok(files.into_iter().collect())
+    }
+
+    /// Every path a walk from `start` reaches, on disk or not —
+    /// [`reachable_set`] over a fresh walk, or over the one this operation has
+    /// already made from there: inside a read scope that nothing was written
+    /// in, asking again costs a reference count. `parked` as for
+    /// [`reachable_files_within`](Self::reachable_files_within).
+    pub async fn reachable_within(
+        &self,
+        start: impl AsRef<Path>,
+        parked: &[PathBuf],
+    ) -> Result<std::sync::Arc<BTreeSet<PathBuf>>> {
+        let start = link::normalize(start);
+        if let Some(hit) = self.memo_reached(&start, parked) {
+            return Ok(hit);
+        }
+        let walk = self.walk(&start, parked).await?;
+        let reached =
+            std::sync::Arc::new(reachable_set(&start, &walk.census, &walk.content_bodies));
+        self.memo_remember_reached(&start, parked, std::sync::Arc::clone(&reached));
+        Ok(reached)
     }
 
     /// Take a census of every forward link reachable from `start`: one
@@ -630,6 +645,9 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
         let mut queued: FastSet<std::ffi::OsString> =
             queue.iter().map(|p| p.as_os_str().to_owned()).collect();
 
+        // Past the memo's budget, the documents read ahead of the loop.
+        let mut ahead = super::load::Ahead::default();
+
         // The nominal-resolution index, built lazily — only if a `[[alias]]` link
         // is actually encountered. A path/id workspace never scans (which, at the
         // root of a larger repo, would read every file under `target/`, vendored
@@ -650,21 +668,27 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             if !visited.insert(path.as_os_str().to_owned()) {
                 continue;
             }
-            let read = match self.read(&path).await {
-                Ok(read) => read,
-                Err(e) => {
-                    structural.push(StructuralFact::Unreadable {
-                        doc: path,
-                        error: e.to_string(),
-                    });
-                    continue;
-                }
-            };
-            let doc = &read.doc;
             // What this document's links say before anything is asked of the
             // filesystem or the registry — prepared by the prefetch off this
             // thread, or here when it was not. See `prepare`.
-            let prepared = self.prepared(&path, &read);
+            self.read_ahead(&path, &queue, &visited, &mut ahead);
+            let (read, prepared) = match ahead.remove(path.as_os_str()) {
+                Some(found) => found,
+                None => match self.read(&path).await {
+                    Ok(read) => {
+                        let prepared = self.prepared(&path, &read);
+                        (read, prepared)
+                    }
+                    Err(e) => {
+                        structural.push(StructuralFact::Unreadable {
+                            doc: path,
+                            error: e.to_string(),
+                        });
+                        continue;
+                    }
+                },
+            };
+            let doc = &read.doc;
 
             // Reconcile a self-stored `id` against the registry (frontmatter
             // storage, DESIGN §5). Three outcomes when a document carries its own
@@ -742,18 +766,35 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
                             target: link.target.clone(),
                         });
                     } else {
+                        // Asked of the child's metadata alone, which is kept of
+                        // a document the memo has no room for.
                         if let Some(inverse) = inverse.as_deref()
-                            && let Ok(child) = self.read(&resolved).await
-                            && child.doc.has_meta()
+                            && let Ok(child) = self.head(&resolved).await
+                            && child.has_meta()
                         {
-                            let child_links = self.prepared(&resolved, &child);
+                            let kept = match &child {
+                                super::load::Headed::Whole(read) => {
+                                    self.memo_prepared(&resolved, read)
+                                }
+                                super::load::Headed::Head(_) => None,
+                            };
+                            let made;
+                            let child_links = match &kept {
+                                Some(kept) => &kept.inverse,
+                                None => {
+                                    made = super::prepare::inverse_links(
+                                        &self.settings,
+                                        &resolved,
+                                        child.meta(),
+                                    );
+                                    &made
+                                }
+                            };
                             // Build the title index if a nominal inverse link needs it.
-                            if titles.is_none()
-                                && child_links.inverse.iter().any(|l| l.alias_shaped)
-                            {
+                            if titles.is_none() && child_links.iter().any(|l| l.alias_shaped) {
                                 titles = Some(self.title_index_scoped(start, parked).await?);
                             }
-                            let points_back = child_links.inverse.iter().any(|l| {
+                            let points_back = child_links.iter().any(|l| {
                                 matches!(
                                     self.target_prepared(&resolved, &l.link, &l.pre, titles.as_ref()),
                                     Target::Path(back) if back == path
@@ -891,11 +932,11 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// reading them. The walk that follows is unchanged and meets what was
     /// read as memo hits, so its order and findings do not depend on this.
     ///
-    /// When the memo's budget is spent, a document read past it is not
-    /// kept. With `links` it stops there, and the walk reads the rest
-    /// itself. Without, what the walk wants of each document is its metadata,
-    /// and the rest of the tree is read ahead into that alone
-    /// ([`prefetch_heads`](Self::prefetch_heads)). Does nothing where
+    /// When the memo's budget is spent, the rest of the tree is read ahead
+    /// into its metadata alone ([`prefetch_heads`](Self::prefetch_heads)). A
+    /// walk of the tree wants no more. One that reads the links in each body
+    /// reads that body as it comes to it, a few hundred at a time
+    /// ([`read_ahead`](Self::read_ahead)). Does nothing where
     /// [`prefetch`](Self::prefetch) does nothing.
     pub(crate) async fn prefetch_tree(&self, start: &Path, links: bool) {
         #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
@@ -909,20 +950,23 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             let mut seen: FastSet<PathBuf> = FastSet::default();
             let mut level = vec![link::normalize(start)];
             while !level.is_empty() {
-                // With the memo's budget spent, a walk that reads no prose
-                // (the tree's) is read ahead by its metadata alone; one that
-                // reads the links in each body has nothing to keep them
-                // beside, and reads the rest itself.
-                let heads = self.memo_spent();
-                if heads && (links || self.memo_heads_spent()) {
-                    break;
-                }
                 level.retain(|path| seen.insert(path.clone()));
                 // Where the pool's documents lead, worked out beside their parse.
-                let read = match heads {
-                    true => self.prefetch_heads(level.iter().cloned()).await,
-                    false => self.prefetch(level.iter().cloned(), links).await,
-                };
+                let mut read = Vec::new();
+                for some in level.chunks(super::load::AT_ONCE) {
+                    // With the memo's budget spent, the rest is read ahead by
+                    // its metadata alone: all that a walk of the tree wants of
+                    // it, and what a walk that reads the links in each body
+                    // asks of a document's children before it comes to them.
+                    let heads = self.memo_spent();
+                    if heads && self.memo_heads_spent() {
+                        break;
+                    }
+                    read.extend(match heads {
+                        true => self.prefetch_heads(some.iter().cloned()).await,
+                        false => self.prefetch(some.iter().cloned(), links).await,
+                    });
+                }
                 let mut from_pool: crate::hash::FastMap<PathBuf, Vec<super::prepare::Pre>> =
                     read.into_iter().collect();
                 let mut next = Vec::new();
@@ -992,7 +1036,7 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// external link leads nowhere to read, and a nominal one is guessed as
     /// the path it spells. A wrong guess costs one failed read.
     #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
-    fn spanning_guess(&self, source: &Path, raw: &str) -> Option<PathBuf> {
+    pub(super) fn spanning_guess(&self, source: &Path, raw: &str) -> Option<PathBuf> {
         let link = Link::parse(raw);
         if link.is_external() || link.is_same_document() {
             return None;
@@ -1298,6 +1342,86 @@ mod tests {
     use prov_testkit::write;
     fn tempdir(tag: &str) -> prov_testkit::Scratch {
         prov_testkit::scratch("census", tag)
+    }
+
+    /// A workspace larger than the memo keeps is walked by other means — its
+    /// documents read ahead of the loop, its children asked by their metadata,
+    /// its listings kept in an allowance of their own — to the same census,
+    /// the same findings in the same order, and the same files.
+    #[test]
+    fn a_walk_past_the_budget_finds_what_one_within_it_does() {
+        let dir = tempdir("past-budget");
+        let rows: String = (0..60).map(|n| format!("- p/{n}.md\n")).collect();
+        write(
+            &dir,
+            "index.md",
+            format!("---\ntitle: Root\ncontents:\n{rows}- gone.md\n- deep.md\n---\n"),
+        );
+        for n in 0..60 {
+            let part_of = match n % 7 {
+                0 => String::new(),
+                _ => "part_of: ../index.md\n".to_string(),
+            };
+            write(
+                &dir,
+                &format!("p/{n}.md"),
+                format!(
+                    "---\ntitle: Page {n}\n{part_of}---\nsee [next]({}.md), ![x](../img/{n}.png) and [none](no-{n}.md)\n",
+                    (n + 1) % 60
+                ),
+            );
+        }
+        write(
+            &dir,
+            "deep.md",
+            "---\ntitle: Deep\npart_of: index.md\ncontents:\n- p/3.md\n- deeper.md\n---\n",
+        );
+        write(
+            &dir,
+            "deeper.md",
+            "---\ntitle: Deeper\npart_of: deep.md\n---\n[loose](loose.md) and [[Page 5]]\n",
+        );
+        write(&dir, "loose.md", "no metadata\n");
+        write(&dir, "img/4.png", "x");
+
+        let walked = |spent: bool| {
+            let ws = Graph::new(StdFs, &dir, NoIndex, ReadSettings::default());
+            let _scope = ws.read_scope();
+            if spent {
+                ws.memo_lock().spend();
+            }
+            let walk = block_on(ws.walk(Path::new("index.md"), &[])).unwrap();
+            // Held as a large one would be: nothing whole, and the listings.
+            if spent {
+                assert_eq!(ws.memo_lock().len(), 0);
+                assert!(ws.memo_dir(Path::new("p")).is_some());
+            }
+            let files = block_on(ws.reachable_files("index.md")).unwrap();
+            (walk.census, walk.facts, walk.content_bodies, files)
+        };
+        let within = walked(false);
+        assert!(
+            within.3.contains(Path::new("loose.md")) && within.3.contains(Path::new("img/4.png"))
+        );
+        assert_eq!(walked(true), within);
+    }
+
+    /// What a walk reached is asked of it once an operation, and again after
+    /// a write.
+    #[test]
+    fn what_is_reached_is_walked_once_until_something_is_written() {
+        let dir = tempdir("reached");
+        write(&dir, "index.md", "---\ntitle: Root\n---\n[a](a.md)\n");
+        write(&dir, "a.md", "a\n");
+        write(&dir, "b.md", "b\n");
+        let ws = Graph::new(StdFs, &dir, NoIndex, ReadSettings::default());
+        let _scope = ws.read_scope();
+        let reached = || block_on(ws.reachable_within("index.md", &[])).unwrap();
+        let first = reached();
+        assert!(std::sync::Arc::ptr_eq(&first, &reached()));
+        write(&dir, "index.md", "---\ntitle: Root\n---\n[b](b.md)\n");
+        ws.memo_lock().forget(Path::new("index.md"));
+        assert!(reached().contains(Path::new("b.md")));
     }
 
     /// A [`StdFs`] that counts its directory reads — the observable behind the

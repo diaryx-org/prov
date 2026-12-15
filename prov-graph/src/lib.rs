@@ -88,7 +88,7 @@ pub use field::{Address, FieldPath};
 pub use fig::ExtKind;
 pub use fixity::Fixity;
 pub use format::MetaFormat;
-pub use fs::{DirEntry, FileType, Metadata, ReadStorage, StdFs};
+pub use fs::{DirEntry, FileType, Metadata, ReadStorage, SharedRead, StdFs};
 pub use graph::{
     Backlink, CensusEntry, Graph, LinkSite, Node, NodeKind, ParkedStore, Parking, ReadSettings,
     Resolution, StorePointer, StructuralFact, Target, TreeOptions, Walk, reachable_set,

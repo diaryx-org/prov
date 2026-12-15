@@ -170,17 +170,20 @@ impl IndexStore for NoIndex {
 pub struct InMemoryIndex {
     forward: HashMap<Id, PathBuf>,
     reverse: HashMap<PathBuf, Id>,
-    /// The last [`checkpoint`](IndexStore::checkpoint), restored by
-    /// [`rollback`](IndexStore::rollback). Nothing is persisted from here, so
-    /// the two maps are the whole of the state to save.
-    saved: Option<Box<InMemoryState>>,
+    /// What each entry touched since the last
+    /// [`checkpoint`](IndexStore::checkpoint) held before, in the order they
+    /// were touched, for [`rollback`](IndexStore::rollback) to put back.
+    /// `None` with no checkpoint outstanding. The entries touched and not a
+    /// copy of the maps: every mutation checkpoints, and few touch more than
+    /// an id or two of a registry that may hold tens of thousands.
+    undo: Option<Vec<Undo>>,
 }
 
-/// An [`InMemoryIndex`]'s saved state — see its `saved` field.
+/// One entry of an [`InMemoryIndex`] as it was — see its `undo` field.
 #[derive(Debug, Clone)]
-struct InMemoryState {
-    forward: HashMap<Id, PathBuf>,
-    reverse: HashMap<PathBuf, Id>,
+enum Undo {
+    Forward(Id, Option<PathBuf>),
+    Reverse(PathBuf, Option<Id>),
 }
 
 impl InMemoryIndex {
@@ -197,6 +200,30 @@ impl InMemoryIndex {
     /// Whether the registry is empty.
     pub fn is_empty(&self) -> bool {
         self.forward.is_empty()
+    }
+
+    /// Set or clear one entry of `forward`, remembering what it held.
+    fn put_forward(&mut self, id: &Id, path: Option<PathBuf>) -> Option<PathBuf> {
+        let was = match path {
+            Some(path) => self.forward.insert(id.clone(), path),
+            None => self.forward.remove(id),
+        };
+        if let Some(undo) = &mut self.undo {
+            undo.push(Undo::Forward(id.clone(), was.clone()));
+        }
+        was
+    }
+
+    /// Set or clear one entry of `reverse`, remembering what it held.
+    fn put_reverse(&mut self, path: &Path, id: Option<Id>) -> Option<Id> {
+        let was = match id {
+            Some(id) => self.reverse.insert(path.to_path_buf(), id),
+            None => self.reverse.remove(path),
+        };
+        if let Some(undo) = &mut self.undo {
+            undo.push(Undo::Reverse(path.to_path_buf(), was.clone()));
+        }
+        was
     }
 }
 
@@ -225,13 +252,13 @@ impl IndexStore for InMemoryIndex {
     /// frontmatter. What this guarantees is only that the index stays
     /// *consistent* when something slips through.
     fn register(&mut self, id: &Id, path: &Path) {
-        if let Some(old_path) = self.forward.insert(id.clone(), path.to_path_buf()) {
-            self.reverse.remove(&old_path);
+        if let Some(old_path) = self.put_forward(id, Some(path.to_path_buf())) {
+            self.put_reverse(&old_path, None);
         }
-        if let Some(old_id) = self.reverse.insert(path.to_path_buf(), id.clone())
+        if let Some(old_id) = self.put_reverse(path, Some(id.clone()))
             && old_id != *id
         {
-            self.forward.remove(&old_id);
+            self.put_forward(&old_id, None);
         }
     }
 
@@ -248,29 +275,40 @@ impl IndexStore for InMemoryIndex {
     }
 
     fn unregister(&mut self, id: &Id) {
-        if let Some(path) = self.forward.remove(id) {
-            self.reverse.remove(&path);
+        if let Some(path) = self.put_forward(id, None) {
+            self.put_reverse(&path, None);
         }
     }
 
     fn checkpoint(&mut self) {
-        self.saved = Some(Box::new(InMemoryState {
-            forward: self.forward.clone(),
-            reverse: self.reverse.clone(),
-        }));
+        self.undo = Some(Vec::new());
     }
 
+    /// Last touched, first put back, so an entry touched twice ends as it was
+    /// before the first.
     fn rollback(&mut self) {
-        if let Some(saved) = self.saved.take() {
-            self.forward = saved.forward;
-            self.reverse = saved.reverse;
+        for undo in self.undo.take().into_iter().flatten().rev() {
+            match undo {
+                Undo::Forward(id, Some(path)) => {
+                    self.forward.insert(id, path);
+                }
+                Undo::Forward(id, None) => {
+                    self.forward.remove(&id);
+                }
+                Undo::Reverse(path, Some(id)) => {
+                    self.reverse.insert(path, id);
+                }
+                Undo::Reverse(path, None) => {
+                    self.reverse.remove(&path);
+                }
+            }
         }
     }
 
     /// Nothing here is ever persisted, so `persisted` is irrelevant — but the
     /// checkpoint must still be dropped on every success.
     fn committed(&mut self, _persisted: bool) {
-        self.saved = None;
+        self.undo = None;
     }
 }
 
@@ -330,20 +368,30 @@ pub struct FileIndex {
     saved: Option<Box<FileIndexState>>,
 }
 
-/// Every field of a [`FileIndex`] a mutation can move — saved by
-/// [`checkpoint`](IndexStore::checkpoint) and put back by
-/// [`rollback`](IndexStore::rollback). `render` advances `host_text`/`persisted`
-/// as a side effect of staging, so those are as much part of the mutation as the
-/// records themselves and have to unwind with them.
+/// What a mutation can move of a [`FileIndex`], as
+/// [`checkpoint`](IndexStore::checkpoint) found it, for
+/// [`rollback`](IndexStore::rollback) to put back. The live records keep their
+/// own ([`InMemoryIndex`]'s `undo`).
 #[derive(Debug, Clone)]
 struct FileIndexState {
-    live: InMemoryIndex,
-    tombstones: BTreeSet<Id>,
+    /// Each tombstone laid or lifted since, in order, with whether the id had
+    /// one before.
+    tombstones: Vec<(Id, bool)>,
+    /// The host as it was before the first write into it since: `None` while
+    /// nothing has been, which is every mutation that moves no id.
+    host: Option<HostState>,
+    dirty: bool,
+}
+
+/// The host document's half of a [`FileIndexState`]. `render` and `set_host`
+/// advance these as a side effect of staging, so they are as much part of the
+/// mutation as the records themselves and have to unwind with them.
+#[derive(Debug, Clone)]
+struct HostState {
     host_text: String,
     persisted: BTreeMap<Id, Option<String>>,
     has_registry_key: bool,
     requote: bool,
-    dirty: bool,
 }
 
 impl FileIndex {
@@ -387,11 +435,38 @@ impl FileIndex {
         let reparsed = Self::parse(&path, text)?;
         self.host = Some(path);
         self.carrier = reparsed.carrier;
-        self.host_text = reparsed.host_text;
-        self.persisted = reparsed.persisted;
-        self.has_registry_key = reparsed.has_registry_key;
-        self.requote = reparsed.requote;
+        self.hold(HostState {
+            host_text: reparsed.host_text,
+            persisted: reparsed.persisted,
+            has_registry_key: reparsed.has_registry_key,
+            requote: reparsed.requote,
+        });
         Ok(())
+    }
+
+    /// Take `now` as what the host holds, keeping what it held for a rollback
+    /// when this is the first change to it since the checkpoint.
+    fn hold(&mut self, now: HostState) {
+        let was = HostState {
+            host_text: std::mem::replace(&mut self.host_text, now.host_text),
+            persisted: std::mem::replace(&mut self.persisted, now.persisted),
+            has_registry_key: std::mem::replace(&mut self.has_registry_key, now.has_registry_key),
+            requote: std::mem::replace(&mut self.requote, now.requote),
+        };
+        if let Some(saved) = &mut self.saved {
+            saved.host.get_or_insert(was);
+        }
+    }
+
+    /// Lay a tombstone for `id`, or lift it, remembering which it had.
+    fn retire(&mut self, id: &Id, retired: bool) {
+        let changed = match retired {
+            true => self.tombstones.insert(id.clone()),
+            false => self.tombstones.remove(id),
+        };
+        if changed && let Some(saved) = &mut self.saved {
+            saved.tombstones.push((id.clone(), !retired));
+        }
     }
 
     /// The document this registry persists into, if it has one.
@@ -508,9 +583,12 @@ impl FileIndex {
                     ));
                 }
             };
-            self.host_text = rendered.clone();
-            self.persisted = current;
-            self.has_registry_key = true;
+            self.hold(HostState {
+                host_text: rendered.clone(),
+                persisted: current,
+                has_registry_key: true,
+                requote: self.requote,
+            });
             return Ok(rendered);
         }
 
@@ -532,9 +610,12 @@ impl FileIndex {
                 fig::Value::from(&Value::Mapping(registry)),
             )?;
             let rendered = editor.render()?;
-            self.host_text = rendered.clone();
-            self.persisted = current;
-            self.requote = false;
+            self.hold(HostState {
+                host_text: rendered.clone(),
+                persisted: current,
+                has_registry_key: self.has_registry_key,
+                requote: false,
+            });
             return Ok(rendered);
         }
 
@@ -568,8 +649,12 @@ impl FileIndex {
             )?;
         }
         let rendered = editor.render()?;
-        self.host_text = rendered.clone();
-        self.persisted = current;
+        self.hold(HostState {
+            host_text: rendered.clone(),
+            persisted: current,
+            has_registry_key: self.has_registry_key,
+            requote: self.requote,
+        });
         Ok(rendered)
     }
 
@@ -668,10 +753,10 @@ impl IndexStore for FileIndex {
         if let Some(displaced) = self.live.id_for_path(path)
             && displaced != *id
         {
-            self.tombstones.insert(displaced);
+            self.retire(&displaced, true);
         }
         self.live.register(id, path);
-        self.tombstones.remove(id);
+        self.retire(id, false);
         self.dirty = true;
     }
 
@@ -686,45 +771,41 @@ impl IndexStore for FileIndex {
     /// Retire to a tombstone: the ID stops resolving but stays known forever.
     fn unregister(&mut self, id: &Id) {
         self.live.unregister(id);
-        self.tombstones.insert(id.clone());
+        self.retire(id, true);
         self.dirty = true;
     }
 
     fn checkpoint(&mut self) {
+        self.live.checkpoint();
         self.saved = Some(Box::new(FileIndexState {
-            live: self.live.clone(),
-            tombstones: self.tombstones.clone(),
-            host_text: self.host_text.clone(),
-            persisted: self.persisted.clone(),
-            has_registry_key: self.has_registry_key,
-            requote: self.requote,
+            tombstones: Vec::new(),
+            host: None,
             dirty: self.dirty,
         }));
     }
 
     fn rollback(&mut self) {
+        self.live.rollback();
         let Some(saved) = self.saved.take() else {
             return;
         };
-        let FileIndexState {
-            live,
-            tombstones,
-            host_text,
-            persisted,
-            has_registry_key,
-            requote,
-            dirty,
-        } = *saved;
-        self.live = live;
-        self.tombstones = tombstones;
-        self.host_text = host_text;
-        self.persisted = persisted;
-        self.has_registry_key = has_registry_key;
-        self.requote = requote;
-        self.dirty = dirty;
+        for (id, had) in saved.tombstones.into_iter().rev() {
+            match had {
+                true => self.tombstones.insert(id),
+                false => self.tombstones.remove(&id),
+            };
+        }
+        if let Some(host) = saved.host {
+            self.host_text = host.host_text;
+            self.persisted = host.persisted;
+            self.has_registry_key = host.has_registry_key;
+            self.requote = host.requote;
+        }
+        self.dirty = saved.dirty;
     }
 
     fn committed(&mut self, persisted: bool) {
+        self.live.committed(persisted);
         self.saved = None;
         if persisted {
             self.dirty = false;
@@ -1403,6 +1484,46 @@ Prose does not belong in a record store.
                     IDS.map(|i| ix.resolve(&Id(i.into()))).into();
                 prop_assert_eq!(restored, snapshot, "rolled back to a different map");
                 assert_bijection(&ix)?;
+            }
+
+            /// The same of the registry that is written down: its records, its
+            /// tombstones, its host's text and whether it is to be written all
+            /// go back, whatever was registered, retired or rendered between.
+            #[test]
+            fn rollback_restores_the_registry_it_checkpointed(
+                before in prop::collection::vec(op(), 0..6),
+                written in any::<bool>(),
+                after in prop::collection::vec((op(), any::<bool>()), 1..8),
+            ) {
+                let mut ix = FileIndex::new(prov_graph::MetaFormat::Yaml);
+                ix.set_host("registry.yaml", "title: ID registry\n").unwrap();
+                for op in &before {
+                    run(&mut ix, op);
+                }
+                if written {
+                    ix.render().unwrap();
+                    ix.mark_clean();
+                }
+                let state = |ix: &FileIndex| (
+                    ix.live.forward.clone(),
+                    ix.live.reverse.clone(),
+                    ix.tombstones.clone(),
+                    ix.host_text.clone(),
+                    ix.persisted.clone(),
+                    ix.has_registry_key,
+                    ix.dirty,
+                );
+                let was = state(&ix);
+
+                ix.checkpoint();
+                for (op, render) in &after {
+                    run(&mut ix, op);
+                    if *render {
+                        ix.render().unwrap();
+                    }
+                }
+                ix.rollback();
+                prop_assert_eq!(state(&ix), was);
             }
 
             /// **A rendered registry reads back as itself.** The store is a real

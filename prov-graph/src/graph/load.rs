@@ -3,9 +3,7 @@
 //! See the module doc at [`crate::graph`] for how this sits beside
 //! [`resolve`](super::resolve) and the census.
 
-use std::path::Path;
-#[cfg(all(feature = "parallel", not(target_family = "wasm")))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::Graph;
@@ -18,6 +16,16 @@ use crate::link::{self, BodyLink};
 /// it is worth parsing on rayon's pool rather than in place.
 #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
 const PARALLEL_BATCH: usize = 16;
+
+/// How many documents' text is read ahead and held at once where the read memo
+/// has no room for it.
+#[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+pub(super) const AT_ONCE: usize = 512;
+
+/// The documents a walk has read ahead of itself and not yet come to, each
+/// with its links prepared: [`read_ahead`](Graph::read_ahead)'s.
+pub(super) type Ahead =
+    crate::hash::FastMap<std::ffi::OsString, (Arc<Loaded>, Arc<super::prepare::Prepared>)>;
 
 /// One document [`prefetch`](Graph::prefetch) read: its path, its text, its
 /// parse, the links in its body and those prepared for a walk when they were
@@ -51,12 +59,124 @@ impl Headed {
         }
     }
 
+    /// Whether the document carries any metadata, as [`Document::has_meta`]
+    /// says it.
+    pub fn has_meta(&self) -> bool {
+        self.meta().as_mapping().is_some()
+    }
+
     /// The raw `manifest` pointer, as
     /// [`Document::manifest_attr`] reads it.
     pub fn manifest_attr(&self) -> Option<&str> {
         self.meta()
             .get(crate::manifest::MANIFEST_KEY)
             .and_then(crate::meta::Value::as_str)
+    }
+}
+
+impl<FS: ReadStorage, Ix: crate::index::IdIndex> Graph<FS, Ix> {
+    /// The document at `path` and those a walk comes to soon after it, read
+    /// and parsed on rayon's pool with their links prepared, into `ahead` —
+    /// for a walk whose workspace is past the read memo's budget, where
+    /// [`prefetch`](Self::prefetch) has nowhere to keep what it reads. The
+    /// walk takes each out as it comes to it, so no more than a few hundred
+    /// are held, and the prose of a large workspace is parsed on every core
+    /// rather than on the walk's one.
+    ///
+    /// What comes next is worked out as the walk will: the last of `queue`,
+    /// then its children, whose names the metadata read ahead
+    /// ([`prefetch_heads`](Self::prefetch_heads)) already gives. The queue
+    /// alone would not do, since deep in a tree it holds a family of unread
+    /// documents and nothing else. A wrong guess is a document read for
+    /// nothing, never one the walk reports.
+    ///
+    /// Does nothing while the memo has room, for a document it holds or that
+    /// is already in `ahead`, or where too few are left to be worth the pool:
+    /// [`read`](Self::read) then finds it, as it finds one that failed here.
+    pub(super) fn read_ahead(
+        &self,
+        path: &Path,
+        queue: &[PathBuf],
+        visited: &crate::hash::FastSet<std::ffi::OsString>,
+        ahead: &mut Ahead,
+    ) {
+        #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
+        {
+            use rayon::prelude::*;
+
+            /// How many documents are read ahead at once.
+            const AHEAD: usize = 256;
+            /// How many are looked at to find them, some being held already.
+            const LOOKED_AT: usize = 4 * AHEAD;
+
+            if ahead.contains_key(path.as_os_str())
+                || rayon::current_thread_index().is_some()
+                || !self.memo_spent()
+                || self.memo_holds(path)
+            {
+                return;
+            }
+            let Some(reader) = self.fs().shared_reader() else {
+                return;
+            };
+            let spanning = self.relations().spanning_relation();
+            let mut wanted: Vec<PathBuf> = Vec::with_capacity(AHEAD);
+            let mut seen: crate::hash::FastSet<PathBuf> = crate::hash::FastSet::default();
+            let mut below = vec![path.to_path_buf()];
+            let mut queue = queue.iter().rev();
+            for _ in 0..LOOKED_AT {
+                let Some(next) = below.pop().or_else(|| queue.next().cloned()) else {
+                    break;
+                };
+                // `path` itself is visited by now; nothing else that is will
+                // be come to again.
+                if link::escapes_root(&next)
+                    || (next != path && visited.contains(next.as_os_str()))
+                    || !seen.insert(next.clone())
+                {
+                    continue;
+                }
+                let held = self.memo_hit(&next).map(Headed::Whole);
+                let known = match &held {
+                    Some(_) => held.clone(),
+                    None => self.memo_head(&next).map(Headed::Head),
+                };
+                if let (Some(known), Some(spanning)) = (known, spanning) {
+                    let children = known
+                        .meta()
+                        .get(spanning)
+                        .map(crate::meta::Value::link_strings)
+                        .unwrap_or_default();
+                    below.extend(
+                        children
+                            .iter()
+                            .filter_map(|raw| self.spanning_guess(&next, raw)),
+                    );
+                }
+                if held.is_none() && !ahead.contains_key(next.as_os_str()) {
+                    wanted.push(next);
+                    if wanted.len() == AHEAD {
+                        break;
+                    }
+                }
+            }
+            if wanted.len() < PARALLEL_BATCH {
+                return;
+            }
+            let (root, settings) = (self.root(), &self.settings);
+            ahead.par_extend(wanted.into_par_iter().filter_map(|path| {
+                let text = reader.read_to_string(&root.join(&path)).ok()?;
+                let doc = Document::parse(&path, &text).ok()?;
+                let body = link::scan_body_links(&path, &doc.body);
+                let prepared = super::prepare::prepare(settings, &path, &doc, &body);
+                Some((
+                    path.into_os_string(),
+                    (Arc::new(Loaded { text, doc }), Arc::new(prepared)),
+                ))
+            }));
+        }
+        #[cfg(not(all(feature = "parallel", not(target_family = "wasm"))))]
+        let _ = (path, queue, visited, ahead);
     }
 }
 
@@ -291,9 +411,6 @@ impl<FS: ReadStorage, Ix> Graph<FS, Ix> {
         paths: impl IntoIterator<Item = PathBuf>,
     ) -> Vec<(PathBuf, Vec<super::prepare::Pre>)> {
         use rayon::prelude::*;
-
-        /// How many documents' text is held at once.
-        const AT_ONCE: usize = 512;
 
         if rayon::current_thread_index().is_some() || !self.memo_in_scope() {
             return Vec::new();

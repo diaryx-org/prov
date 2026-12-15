@@ -1834,10 +1834,11 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
         &self,
         start: impl AsRef<Path>,
     ) -> Result<BTreeSet<PathBuf>> {
+        let _scope = self.read_scope();
         let start = start.as_ref();
-        let walk = self.walk(start).await?;
-        self.reachable_documents(start, &walk.census, &walk.content_bodies)
-            .await
+        let parked = self.parked_dirs(start).await?;
+        let reached = self.graph.reachable_within(start, &parked).await?;
+        self.graph.documents_among(&reached).await
     }
 
     /// The shared spanning-tree walk behind [`census`](Self::census) and the

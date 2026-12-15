@@ -67,8 +67,9 @@
 //! [`Workspace::commit`]: https://docs.rs/prov
 
 use crate::hash::{FastMap, FastSet};
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::document::Loaded;
@@ -104,6 +105,14 @@ const BUDGET: usize = 32 * 1024 * 1024;
 /// allowance of its own, since a head is what a document past [`BUDGET`]
 /// leaves behind.
 const HEAD_BUDGET: usize = 32 * 1024 * 1024;
+
+/// How much of the names in the directories it has listed one memo may hold.
+/// An allowance of its own too: a listing that shared [`BUDGET`] was no
+/// longer kept once the workspace's text had spent it, and then every link
+/// into a directory listed and indexed it again. On a library of 200 MiB
+/// whose 4,177 highlights are filed in one folder, that was nine tenths of a
+/// snapshot that took a hundred seconds.
+const DIR_BUDGET: usize = 32 * 1024 * 1024;
 
 /// The largest single document worth remembering. A file this big is rare
 /// enough that keeping it would evict nothing useful and buy nothing.
@@ -277,6 +286,10 @@ impl Remembered {
     }
 }
 
+/// Where a walk started, the directories it was told are parked, and every
+/// path it reached.
+type Reached = (PathBuf, Vec<PathBuf>, Arc<BTreeSet<PathBuf>>);
+
 /// What one operation has already read.
 ///
 /// Keyed by a path's bytes rather than by [`Path`]: `Path`'s hash walks it a
@@ -293,8 +306,13 @@ pub struct ReadMemo {
     /// Listings held, keyed workspace-relative like [`docs`](Self::docs) — which
     /// is what lets [`forget`](Self::forget) drop the one a write invalidates.
     dirs: FastMap<OsString, Arc<DirNames>>,
-    /// Text and listing names held, against [`BUDGET`].
+    /// Text held, against [`BUDGET`].
     bytes: usize,
+    /// Listing names held, against [`DIR_BUDGET`].
+    dir_bytes: usize,
+    /// What a walk from a path reached, with the directories it left out —
+    /// see [`reached`](Self::reached).
+    reached: Vec<Reached>,
     /// The documents remembered by their metadata alone — see [`Head`].
     heads: FastMap<OsString, Arc<Head>>,
     /// Frontmatter held in [`heads`](Self::heads), against [`HEAD_BUDGET`].
@@ -478,16 +496,52 @@ impl ReadMemo {
         self.dirs.get(path.as_os_str()).cloned()
     }
 
-    /// Remember a directory read. A no-op outside a scope or once the budget is
-    /// spent — a listing that is not remembered costs a re-read and nothing
+    /// Remember a directory read. A no-op outside a scope or once the
+    /// allowance for listings is spent — a listing that is not remembered costs a re-read and nothing
     /// else.
     pub(crate) fn remember_dir(&mut self, path: &Path, names: Arc<DirNames>) {
         let weight = names.weight();
-        if self.depth == 0 || self.bytes + weight > BUDGET {
+        if self.depth == 0 || self.dir_bytes + weight > DIR_BUDGET {
             return;
         }
-        self.bytes += weight;
-        self.dirs.insert(path.as_os_str().to_owned(), names);
+        self.dir_bytes += weight;
+        if let Some(stale) = self.dirs.insert(path.as_os_str().to_owned(), names) {
+            self.dir_bytes -= stale.weight();
+        }
+    }
+
+    /// What a walk from `start`, leaving out `parked`, reached this
+    /// operation. `None` outside a scope, like [`get`](Self::get).
+    ///
+    /// A pass that says what is *not* the workspace asks what is three or
+    /// four times over, each from the root, and the answer is a set of paths
+    /// where the walk that finds it reads every document.
+    pub(crate) fn reached(
+        &self,
+        start: &Path,
+        parked: &[PathBuf],
+    ) -> Option<Arc<BTreeSet<PathBuf>>> {
+        if self.depth == 0 {
+            return None;
+        }
+        self.reached
+            .iter()
+            .find(|(from, without, _)| from == start && without == parked)
+            .map(|(.., reached)| Arc::clone(reached))
+    }
+
+    /// Remember what a walk reached, until a write: any document may be the
+    /// one that links another. A no-op outside a scope.
+    pub(crate) fn remember_reached(
+        &mut self,
+        start: &Path,
+        parked: &[PathBuf],
+        reached: Arc<BTreeSet<PathBuf>>,
+    ) {
+        if self.depth > 0 {
+            self.reached
+                .push((start.to_path_buf(), parked.to_vec(), reached));
+        }
     }
 
     /// Forget `path` — what a write to it means.
@@ -498,7 +552,11 @@ impl ReadMemo {
     /// scan that walks the tree lists those. So the operation that stages a
     /// change and then reads the workspace back never meets a directory as it
     /// stood beforehand.
+    ///
+    /// And what any walk reached, which the document at `path` had a part in
+    /// or may have now.
     pub fn forget(&mut self, path: &Path) {
+        self.reached.clear();
         if let Some(forgotten) = self.docs.remove(path.as_os_str()) {
             self.bytes -= forgotten.read.text.len();
         }
@@ -507,7 +565,7 @@ impl ReadMemo {
         }
         for dir in path.ancestors().skip(1) {
             if let Some(names) = self.dirs.remove(dir.as_os_str()) {
-                self.bytes -= names.weight();
+                self.dir_bytes -= names.weight();
             }
         }
     }
@@ -516,9 +574,17 @@ impl ReadMemo {
         let docs = std::mem::take(&mut self.docs);
         let dirs = std::mem::take(&mut self.dirs);
         self.bytes = 0;
+        self.dir_bytes = 0;
+        self.reached.clear();
         self.heads = FastMap::default();
         self.head_bytes = 0;
         discard((docs, dirs));
+    }
+
+    /// Spend the whole budget for text, as a workspace larger than it would.
+    #[cfg(test)]
+    pub(crate) fn spend(&mut self) {
+        self.bytes = BUDGET;
     }
 
     /// How many documents are remembered — the observable the tests assert on.

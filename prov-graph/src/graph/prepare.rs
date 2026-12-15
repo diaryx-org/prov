@@ -118,6 +118,38 @@ pub(crate) struct Prepared {
     pub(crate) inverse: Vec<PreparedLink<()>>,
 }
 
+/// The links in the spanning relation's inverse field (`part_of`) of a
+/// document at `path` whose metadata is `meta`: [`Prepared::inverse`] alone,
+/// for a child whose prose nobody has read.
+pub(crate) fn inverse_links(
+    settings: &ReadSettings,
+    path: &Path,
+    meta: &crate::meta::Value,
+) -> Vec<PreparedLink<()>> {
+    let inverse_field = settings.relations.spanning_relation().and_then(|spanning| {
+        settings
+            .relations
+            .relations()
+            .iter()
+            .find(|r| r.name == spanning)
+            .and_then(|r| r.inverse.as_deref())
+    });
+    inverse_field
+        .and_then(|field| meta.get(field).map(crate::meta::Value::link_strings))
+        .unwrap_or_default()
+        .iter()
+        .map(|raw| {
+            let link = Link::parse(raw);
+            PreparedLink {
+                site: (),
+                pre: Pre::of(settings, path, &link, true),
+                alias_shaped: title::is_alias_shaped(&link.target),
+                link,
+            }
+        })
+        .collect()
+}
+
 /// Prepare the document at `path`, whose body holds `body`.
 pub(crate) fn prepare(
     settings: &ReadSettings,
@@ -156,30 +188,7 @@ pub(crate) fn prepare(
             }
         })
         .collect();
-    let inverse_field = settings.relations.spanning_relation().and_then(|spanning| {
-        settings
-            .relations
-            .relations()
-            .iter()
-            .find(|r| r.name == spanning)
-            .and_then(|r| r.inverse.clone())
-    });
-    let inverse = inverse_field
-        .and_then(|field| meta.get(field.as_str()).map(crate::meta::link_strings))
-        .unwrap_or_default()
-        .iter()
-        .map(|raw| {
-            let link = Link::parse(raw);
-            let alias_shaped = title::is_alias_shaped(&link.target);
-            let (link, pre) = prepared(link, true);
-            PreparedLink {
-                site: (),
-                link,
-                pre,
-                alias_shaped,
-            }
-        })
-        .collect();
+    let inverse = inverse_links(settings, path, &doc.meta);
     Prepared {
         front,
         body,

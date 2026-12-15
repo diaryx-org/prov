@@ -438,6 +438,26 @@ impl<FS, Ix> Graph<FS, Ix> {
         crate::memo::lock(&self.memo).dir(path)
     }
 
+    /// What a walk from `start` leaving out `parked` reached, if this
+    /// operation has made it.
+    pub(crate) fn memo_reached(
+        &self,
+        start: &Path,
+        parked: &[PathBuf],
+    ) -> Option<Arc<std::collections::BTreeSet<PathBuf>>> {
+        crate::memo::lock(&self.memo).reached(start, parked)
+    }
+
+    /// Remember what a walk reached, until this operation writes.
+    pub(crate) fn memo_remember_reached(
+        &self,
+        start: &Path,
+        parked: &[PathBuf],
+        reached: Arc<std::collections::BTreeSet<PathBuf>>,
+    ) {
+        crate::memo::lock(&self.memo).remember_reached(start, parked, reached);
+    }
+
     /// Remember a directory read for the rest of the operation.
     pub(crate) fn memo_remember_dir(&self, path: &Path, names: Arc<crate::memo::DirNames>) {
         crate::memo::lock(&self.memo).remember_dir(path, names);

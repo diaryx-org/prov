@@ -217,7 +217,7 @@ impl<FS: Storage + Clone, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
                 Ok(_) => {}
                 Err(_) => continue,
             }
-            if let Ok(doc) = graph.document(path).await
+            if let Ok(doc) = graph.head(path).await
                 && let Some(raw) = doc.manifest_attr()
             {
                 stores.insert(prov_graph::link::resolve(path, raw));
@@ -228,8 +228,8 @@ impl<FS: Storage + Clone, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
             if stores.contains(path) {
                 continue;
             }
-            if let Ok(doc) = graph.document(path).await
-                && doc.is_manifest_node()
+            if let Ok(doc) = graph.head(path).await
+                && doc.manifest_attr().is_some()
             {
                 nodes.push(path.to_path_buf());
             }

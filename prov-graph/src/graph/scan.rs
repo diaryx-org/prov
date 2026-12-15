@@ -126,12 +126,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             if let Some(stem) = rel.file_stem().and_then(|s| s.to_str()) {
                 index.insert(stem, rel.clone());
             }
-            if let Ok(read) = self.read(rel).await
-                && let Some(title) = read
-                    .doc
-                    .meta
-                    .get("title")
-                    .and_then(crate::title::title_text)
+            if let Ok(head) = self.head(rel).await
+                && let Some(title) = head.meta().get("title").and_then(crate::title::title_text)
             {
                 index.insert(&title, rel.clone());
             }
@@ -246,10 +242,13 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
         let dir_of = |p: &Path| p.parent().unwrap_or(Path::new("")).to_path_buf();
         let is_parked = |dir: &Path| parked.iter().any(|p| dir.starts_with(p));
         let mut dirs: BTreeSet<PathBuf> = BTreeSet::new();
-        let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
+        let mut visited: crate::hash::FastSet<std::ffi::OsString> = Default::default();
         let mut queue = vec![link::normalize(start)];
+        // Past the memo's budget, the documents read ahead of the loop, as
+        // the census walk reads them.
+        let mut ahead = super::load::Ahead::default();
         while let Some(path) = queue.pop() {
-            if !visited.insert(path.clone()) {
+            if !visited.insert(path.as_os_str().to_owned()) {
                 continue;
             }
             let dir = dir_of(&path);
@@ -257,8 +256,16 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
                 continue;
             }
             dirs.insert(dir);
-            let Ok(read) = self.read(&path).await else {
-                continue;
+            self.read_ahead(&path, &queue, &visited, &mut ahead);
+            let (read, prepared) = match ahead.remove(path.as_os_str()) {
+                Some(found) => found,
+                None => match self.read(&path).await {
+                    Ok(read) => {
+                        let prepared = self.prepared(&path, &read);
+                        (read, prepared)
+                    }
+                    Err(_) => continue,
+                },
             };
             let doc = &read.doc;
             let meta = fig::Value::from(&doc.meta);
@@ -287,18 +294,18 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
                     }
                 }
             }
-            for body_link in link::scan_body_links(&path, &doc.body) {
+            for body_link in &prepared.body {
                 // An image names a payload, and a payload's directory is not
                 // one a document occupies: the census reports the image, but
                 // a folder of pictures holds no title to index.
-                if body_link.image {
+                if body_link.site.image {
                     continue;
                 }
-                let link = body_link.link;
+                let link = &body_link.link;
                 if link.is_external() || title::is_alias_shaped(&link.target) {
                     continue;
                 }
-                if let Target::Path(target) = self.resolve_link(&path, &link) {
+                if let Target::Path(target) = self.resolve_link(&path, link) {
                     let dir = dir_of(&target);
                     if !is_parked(&dir) {
                         dirs.insert(dir);
