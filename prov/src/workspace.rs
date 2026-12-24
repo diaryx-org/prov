@@ -15,9 +15,6 @@
 //! # let _ = ws;
 //! # }
 //! ```
-//!
-//! The filesystem-driven `scan`/traverse/mutate engine ports from `diaryx_core`
-//! next; the seams are in place so that port has somewhere to land.
 
 use std::sync::Arc;
 
@@ -59,7 +56,7 @@ pub use ignore::{Ignore, IgnoreList, Reason};
 
 /// A byte-parking store's directory — the parent of the index document that
 /// names it. A retired recycle bin's `items/` hangs off its index this way, and
-/// the retired history store's archive did too.
+/// a retired history store's archive does too.
 fn store_dir(store_index: &Path) -> PathBuf {
     store_index.parent().unwrap_or(Path::new("")).to_path_buf()
 }
@@ -69,15 +66,13 @@ fn store_dir(store_index: &Path) -> PathBuf {
 ///
 /// The declared scope first: it is the cheapest (no read at all) and the only
 /// one the workspace states rather than prov deriving. Then a retired prov
-/// event store the root still points at: the `history` pointer and this
-/// parking survive the store's retirement so an unmigrated workspace keeps
-/// its scans out of the event archive. Then a recycle bin the root still
-/// points at. The deletion log that replaced it parks nothing — a delete
-/// destroys the bytes and records that it did — so `deletions` is tried
+/// event store the root still points at: the `history` pointer and this parking
+/// are what keep an unmigrated workspace's scans out of the event archive. Then
+/// a recycle bin the root still points at. The deletion log parks nothing — a
+/// delete destroys the bytes and records that it did — so `deletions` is tried
 /// first and parks nothing, and only a root still pointing at a legacy bin
-/// parks its `items/`: a binned document keeps its title, and indexing
-/// `items/` would resolve `[[Some Note]]` to a copy of a note its author
-/// deleted.
+/// parks its `items/`: a binned document keeps its title, and indexing `items/`
+/// would resolve `[[Some Note]]` to a copy of a note its author deleted.
 fn parking(settings: &Settings) -> Parking {
     let relations = &settings.relations;
     let pointer = |relation: &str, parks: &[&str]| StorePointer {
@@ -108,19 +103,19 @@ fn parking(settings: &Settings) -> Parking {
 /// The workspace's **policy knobs**, as one value.
 ///
 /// Every field here answers "how does this workspace author and read
-/// documents?" — the vocabulary, the reference style, where ids live, how far
-/// checksums go. What is *not* here is as deliberate: the filesystem and root
-/// are a location rather than a policy; and the identity policy and index store
-/// are type parameters, because [`Workspace`]'s whole "identity is a bolt-on"
-/// design is that they can be compiled out.
+/// documents?" — the vocabulary, the reference style, where ids live, whether
+/// checksums are recorded. What is *not* here is as deliberate: the filesystem
+/// and root are a location rather than a policy; and the identity policy and
+/// index store are type parameters, because [`Workspace`]'s whole "identity is
+/// a bolt-on" design is that they can be compiled out.
 ///
-/// It exists as a struct because it was previously ten loose fields, and every
-/// one of them had to be hand-copied through
-/// [`identity`](WorkspaceBuilder::identity), [`index`](WorkspaceBuilder::index),
-/// [`build`](WorkspaceBuilder::build), and [`Workspace`]'s `Clone` — four lists
-/// that had to agree, with nothing but review to make them. Carried whole,
-/// those four sites stop mentioning the knobs at all, so adding one is a field
-/// and its accessor rather than a field and four transcriptions.
+/// It is a struct because every one of these as a loose field would have to be
+/// hand-copied through [`identity`](WorkspaceBuilder::identity),
+/// [`index`](WorkspaceBuilder::index), [`build`](WorkspaceBuilder::build), and
+/// [`Workspace`]'s `Clone` — four lists that would have to agree, with nothing
+/// but review to make them. Carried whole, those four sites do not mention the
+/// knobs at all, so adding one is a field and its accessor rather than a field
+/// and four transcriptions.
 ///
 /// [`Default`] is the paths-only workspace [`Workspace::builder`] starts from.
 /// Note `id_storage` defaults to [`IdStorage::Registry`] rather than
@@ -151,7 +146,7 @@ pub struct Settings {
     pub default_embed_format: prov_graph::MetaFormat,
     /// How that metadata is embedded — see [`Workspace::embed_style`].
     pub embed_style: EmbedStyle,
-    /// How far content checksums are recorded — see [`Workspace::fixity`].
+    /// Whether content checksums are recorded — see [`Workspace::fixity`].
     pub fixity: Fixity,
     /// Whether a delete records what it destroyed in the deletion log — see
     /// [`Workspace::record_deletions`].
@@ -212,10 +207,9 @@ impl Default for Settings {
 /// The settings a [`WorkspaceConfig`] declares — the whole of what a workspace
 /// says about itself in its own config document, in the form the builder takes.
 ///
-/// This is the conversion the CLI used to spell out as ten builder calls. It
-/// lives here rather than in [`config`](crate::config) because `workspace`
-/// already depends on `config` (for [`Fixity`], [`IdStorage`]) and
-/// the reverse edge would be a cycle for no gain.
+/// It lives here rather than in [`config`](crate::config) because `workspace`
+/// already depends on `config` (for [`Fixity`], [`IdStorage`]) and the reverse
+/// edge would be a cycle for no gain.
 ///
 /// Two fields are deliberately not read. `identity` is a
 /// [`Registration`](crate::identity::Registration), which the caller turns into
@@ -259,9 +253,9 @@ pub struct Workspace<FS, Id = NoIdentity, Ix = NoIndex> {
     /// the two can never drift into two answers for one workspace.
     graph: Graph<FS, Ix>,
     identity: Id,
-    /// All ten authoring settings. The three the read core also needs are
-    /// copied into `graph`'s own [`ReadSettings`] when the workspace is built;
-    /// nothing mutates either afterwards, so the copies cannot drift.
+    /// Every authoring setting. The ones the read core also needs are copied
+    /// into `graph`'s own [`ReadSettings`] when the workspace is built; nothing
+    /// mutates either afterwards, so the copies cannot drift.
     settings: Settings,
     /// Documents that earned an id this operation and, under a stamping mode,
     /// still need it written into their own frontmatter. Drained by
@@ -598,10 +592,10 @@ impl<FS, Id, Ix> Workspace<FS, Id, Ix> {
         self.reference_style().registers()
     }
 
-    /// How far this workspace records content checksums — attachments only (the
-    /// default), attachments plus document bodies, or off. Consulted by the ops
-    /// that *record* a hash (`attach`, `edit`); `check` honors any hash already
-    /// recorded regardless.
+    /// Whether this workspace records content checksums: on (the default), for
+    /// every node whose content is a file of its own, or off. Consulted by the
+    /// ops that *record* a hash (`attach`, `edit`); `check` honors any hash
+    /// already recorded regardless.
     pub fn fixity(&self) -> Fixity {
         self.settings.fixity
     }
@@ -699,8 +693,8 @@ impl<FS, Id, Ix> Workspace<FS, Id, Ix> {
 
     /// The workspace-default reference style — the fallback for any relation
     /// without its own `style` override. An explicit `reference_style` builder
-    /// value wins; otherwise it is derived from the legacy `link_style`/`id_links`
-    /// builder inputs so existing configurations behave exactly as before.
+    /// value wins; otherwise it is derived from the legacy
+    /// `link_style`/`id_links` builder inputs.
     pub fn reference_style(&self) -> ReferenceStyle {
         self.settings.reference_style.unwrap_or(ReferenceStyle {
             wrapper: Wrapper::Markdown,
@@ -742,11 +736,10 @@ impl<FS, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
     /// just mint.
     ///
     /// A freshly minted id cannot collide, which is why most registrations need
-    /// no check. The ones that do are the ops that carry an id in from somewhere
-    /// else: a deletion record re-registering a document's old id, and a
-    /// history restore re-registering an id out of a captured manifest. In both,
-    /// time has passed, and the workspace may have acquired that id — or that
-    /// path — meanwhile.
+    /// no check. The ones that do are the ops that carry an id in from
+    /// somewhere else: a deletion record re-registering a document's old id. By
+    /// then time has passed, and the workspace may have acquired that id — or
+    /// that path — meanwhile.
     ///
     /// Checks **both directions**, because `id_storage` defaults to `both` and so
     /// the two fail independently: the target path can be free while the id is
@@ -842,8 +835,8 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     /// the vocabulary has no deletions relation or the root declares none — the
     /// workspace has no log yet, so the first recorded delete bootstraps one.
     ///
-    /// A root written before the rename reaches its log through the legacy
-    /// `recycle_bin` spelling, which resolves here too; see
+    /// A root may reach its log through the legacy `recycle_bin` spelling,
+    /// which resolves here too; see
     /// [`deletions_pointer`](Self::deletions_pointer) for which one answered.
     pub async fn deletions_path(&self, root_doc: &Path) -> Result<Option<PathBuf>> {
         Ok(self
@@ -954,10 +947,11 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
 
     /// The effective [`WorkspaceConfig`] this root declares — the root's inline
     /// `prov:` block layered under the dedicated config document, over the
-    /// defaults (the precedence `config document > root block > default`, the same
-    /// layering [`config_findings`](crate::validate) lints and the CLI applies).
-    /// This is how a library-level pass (validation's term-consistency check)
-    /// reconstructs the `fields`/vocabulary declarations without the CLI's `Ctx`.
+    /// defaults (the precedence `config document > root block > default`). A
+    /// workspace node the root does not point at is not read here, though
+    /// [`discover`](crate::discovery::discover) layers one in. This is how a
+    /// library-level pass (validation's term-consistency check) reconstructs
+    /// the `fields`/vocabulary declarations without the CLI's `Ctx`.
     ///
     /// [`WorkspaceConfig`]: crate::config::WorkspaceConfig
     pub async fn effective_config(
@@ -1235,12 +1229,12 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     /// document is a [`Reified`](VocabularyShape::Reified) index whose
     /// spanning children are the terms.
     ///
-    /// The declaration used to say this too, as `reify: true`, and the two
-    /// could disagree: a flat store read as reified loads no terms, which on
-    /// a closed field makes every value in the workspace unknown. The store is
-    /// the one that cannot be wrong about its own shape, so it is the one
-    /// asked. `None` when the pointer resolves to nothing readable — the
-    /// loaders and `check` report that in their own terms.
+    /// A declaration that said this too could disagree with the store: a flat
+    /// store read as reified loads no terms, which on a closed field makes
+    /// every value in the workspace unknown. The store is the one that cannot
+    /// be wrong about its own shape, so it is the one asked. `None` when the
+    /// pointer resolves to nothing readable — the loaders and `check` report
+    /// that in their own terms.
     pub async fn vocabulary_shape(
         &self,
         root_doc: &Path,
@@ -1693,8 +1687,6 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         self.apply_set(&cs).await?;
         Ok(created)
     }
-
-    // TODO(port): scan/traverse from diaryx_core::workspace land here.
 }
 
 /// The read surface, forwarded to [`Graph`].
@@ -2025,10 +2017,10 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     }
 }
 
-/// exactly the layers requested — and none it does not.
-#[derive(Debug, Clone)]
 /// Builder for [`Workspace`]. Setting an identity policy or index store returns
 /// a builder with a new type parameter, so the composed [`Workspace`] carries
+/// exactly the layers requested — and none it does not.
+#[derive(Debug, Clone)]
 pub struct WorkspaceBuilder<FS, Id, Ix> {
     fs: FS,
     root: PathBuf,
@@ -2115,7 +2107,7 @@ impl<FS, Id, Ix> WorkspaceBuilder<FS, Id, Ix> {
         self
     }
 
-    /// Set how far content checksums are recorded (attachments only by default).
+    /// Set whether content checksums are recorded (on by default).
     pub fn fixity(mut self, fixity: Fixity) -> Self {
         self.settings.fixity = fixity;
         self
@@ -2229,10 +2221,10 @@ impl<FS, Id, Ix> WorkspaceBuilder<FS, Id, Ix> {
 
     /// Finish building.
     ///
-    /// This is where the ten authoring settings are split: the three the read
-    /// core needs are copied into the [`Graph`]'s [`ReadSettings`], and the
-    /// whole set is kept alongside for the verbs. Nothing mutates either
-    /// afterwards, so the two copies of those three cannot drift.
+    /// This is where the authoring settings are split: the ones the read core
+    /// needs are copied into the [`Graph`]'s [`ReadSettings`], and the whole
+    /// set is kept alongside for the verbs. Nothing mutates either afterwards,
+    /// so the two copies cannot drift.
     pub fn build(self) -> Workspace<FS, Id, Ix> {
         let read = ReadSettings {
             relations: self.settings.relations.clone(),
@@ -2312,14 +2304,14 @@ mod tests {
     /// type-parameter flips and out the other side.
     ///
     /// This is the property the [`Settings`] struct exists to make true by
-    /// construction. It used to be four hand-copied field lists — `identity`,
-    /// `index`, `build`, and `Clone`. An *omitted* field was always a compile
-    /// error, so that was never the risk; the risk was a field written
-    /// `workspace_id: String::new()` where it meant `self.workspace_id`, which
+    /// construction. The alternative is four hand-copied field lists —
+    /// `identity`, `index`, `build`, and `Clone`. An *omitted* field there is a
+    /// compile error, so that is not the risk; the risk is a field written
+    /// `workspace_id: String::new()` where it means `self.workspace_id`, which
     /// type-checks, and which would revert one knob to its default for exactly
-    /// the workspaces that called that one method. Nothing here can fail while
+    /// the workspaces that call that one method. Nothing here can fail while
     /// the settings move whole — that is the point — so this test's real job is
-    /// the day someone unpacks them again.
+    /// the day someone unpacks them.
     #[test]
     fn every_setting_survives_the_builder_type_flips() {
         let settings = Settings {
@@ -2494,9 +2486,9 @@ mod spanning_children_tests {
     }
 
     /// A broken sibling is a reason to keep looking, never a reason to fail —
-    /// the resilience the route walk had, now where every caller inherits it.
-    /// `check` is what reports these; a caller resolving a name through the tree
-    /// wants the children it *can* see.
+    /// the resilience a route walk needs, where every caller inherits it.
+    /// `check` is what reports these; a caller resolving a name through the
+    /// tree wants the children it *can* see.
     #[test]
     fn a_child_that_cannot_be_resolved_or_read_is_left_out_rather_than_raised() {
         let dir = tempdir("broken");
@@ -2866,8 +2858,8 @@ mod journal_home_tests {
         assert!(read(&root, "index.md").contains("note.md"));
     }
 
-    /// The same verb without a home journals in the root, as it always has —
-    /// what the test above is the difference from.
+    /// The same verb without a home journals in the root — what the test above
+    /// is the difference from.
     #[test]
     fn without_a_home_the_journal_is_in_the_root() {
         let (root, _) = fixture("in-tree");

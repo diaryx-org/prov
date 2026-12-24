@@ -18,8 +18,8 @@ use prov_store::index::IndexStore;
 
 /// What a document's recorded content checksum says about its bytes right now.
 ///
-/// The three answers are not a scale, they are three different situations, and
-/// a caller deciding whether to stamp a timestamp has to tell them apart:
+/// The four answers are not a scale, they are four different situations, and a
+/// caller deciding whether to stamp a timestamp has to tell them apart:
 /// [`Drifted`](Self::Drifted) is evidence an edit happened,
 /// [`Intact`](Self::Intact) is evidence one did not, and the other two are the
 /// absence of evidence rather than either verdict — which is why they are not
@@ -102,12 +102,8 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// It is sound to stamp first because neither stamp can invalidate the other
     /// or itself: both live in the frontmatter, and a hash prov writes covers a
     /// *different file*, so amending this document's frontmatter cannot change
-    /// what the hash is of. (Under the retired `all` tier that argument had to be
-    /// made rather than observed — the hash covered this file's own body, and
-    /// held only because prov hashes the parsed body and never the frontmatter.
-    /// It is now true by construction.) The hash the caller's text arrived
-    /// carrying is what drift is measured against, exactly as if the text had
-    /// been read back.
+    /// what the hash is of. The hash the caller's text arrived carrying is what
+    /// drift is measured against, exactly as if the text had been read back.
     pub async fn save_document(
         &mut self,
         path: impl AsRef<Path>,
@@ -383,10 +379,10 @@ mod tests {
 
     #[test]
     fn a_combined_document_is_never_given_a_body_checksum() {
-        // The coverage the retired `all` tier wrote, and why it is gone: a
-        // combined document's hash could only cover `Document::body`, a parsed
-        // substring there is no file to hand `sha256sum`. Fixity is on here and
-        // the document goes through both write verbs; it never earns one.
+        // Why a combined document is not covered: its hash could only cover
+        // `Document::body`, a parsed substring there is no file to hand
+        // `sha256sum`. Fixity is on here and the document goes through both
+        // write verbs; it never earns one.
         let dir = tempdir("fixity-combined");
         write(
             &dir,
@@ -527,11 +523,11 @@ mod tests {
             "{err}"
         );
 
-        // The write path no longer reaches `covered_digest` for one at all: a
-        // manifest node points `manifest`, not `content`, so `Fixity::covers` is
-        // false and the restamp *declines* rather than erroring. The guidance
-        // above is still what a user meets — `stamp <node>` asks `content_state`
-        // first, and that is the error it prints.
+        // The write path never reaches `covered_digest` for one at all: a
+        // manifest node points `manifest`, not `content`, so `Fixity::covers`
+        // is false and the restamp *declines* rather than erroring. The
+        // guidance above is still what a user meets — `stamp <node>` asks
+        // `content_state` first, and that is the error it prints.
         assert!(!block_on(w.restamp_fixity("photos.yaml")).unwrap());
     }
 
@@ -618,10 +614,10 @@ mod tests {
 
     #[test]
     fn save_document_agrees_byte_for_byte_with_writing_then_recording() {
-        // The change is meant to be a saving, not a difference: the same edit
-        // through the old two-step route must produce the same file. Anything
-        // else would be a silent format or ordering change in every document a
-        // client saves.
+        // `save_document` is meant to be a saving, not a difference: the same
+        // edit through the two-step route (write, then stamp) must produce the
+        // same file. Anything else would be a silent format or ordering change
+        // in every document a client saves.
         let one_step = separated("save-equivalence-new");
         let two_step = separated("save-equivalence-old");
         let edited = "title: Rewritten\npart_of: index.md\ncontent: note.md\n";

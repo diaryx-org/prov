@@ -218,8 +218,8 @@ pub(crate) fn cmd_stamp(
             // Both states that reach here are being stamped *for* the
             // checksum, so that is what a dry run names. Whether one actually
             // lands on an unrecorded document depends on the workspace's fixity
-            // tier covering its kind, which only the write answers — and which
-            // "would" already leaves open.
+            // covering it, which only the write answers — and which "would"
+            // already leaves open.
             eprintln!(
                 "{}: would stamp {}",
                 path.display(),

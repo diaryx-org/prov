@@ -60,14 +60,14 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         ["package-isolation"] => package_isolation(&sh),
-        // CI moved to ship rather than being retired, and a muscle-memory
-        // `cargo xtask ci` should say where it went.
+        // CI is run by ship, and a muscle-memory `cargo xtask ci` should say
+        // where to find it.
         ["ci" | "ci-matrix", ..] => Err(format!(
             "CI moved out of xtask: it is the `job` list in .config/ship.figl.\n\
              `ship ci` runs every job, `ship ci <id>` one, `ship ci --list` names them.\n\n{}",
             usage()
         )),
-        // So did releasing.
+        // So is releasing.
         [
             command @ ("version" | "bump" | "changelog" | "release" | "release-notes"),
             ..,

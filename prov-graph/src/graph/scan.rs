@@ -67,7 +67,7 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// Falls back to the full [`title_index`](Self::title_index) when the
     /// **spanning** relation is addressed by alias: descending the tree then needs
     /// every title up front, so the scan cannot be bounded (the chicken-and-egg
-    /// the flat scan was written to avoid). An overlay alias to an *orphan* (a doc
+    /// the flat scan avoids). An overlay alias to an *orphan* (a doc
     /// no path/id link reaches) likewise falls outside the scope and reads as
     /// broken — which it effectively is.
     /// `parked` names the directories whose *interiors* are prov's own
@@ -147,8 +147,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// Every flat scan here stops at one: a nested workspace names its own
     /// documents, titles them in its own terms and keeps its own registry, so
     /// an id or title found inside it is not this workspace's. The census
-    /// needed nothing new — the edge into a nested workspace is a foreign
-    /// reference, which it already never descends.
+    /// needs no such check — the edge into a nested workspace is a foreign
+    /// reference, which it never descends.
     pub async fn nests_workspace(&self, rel_dir: &Path, entries: &[crate::fs::DirEntry]) -> bool {
         if rel_dir.as_os_str().is_empty() {
             return false;

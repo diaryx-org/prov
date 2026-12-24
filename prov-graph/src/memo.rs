@@ -21,10 +21,10 @@
 //! [`exact_name`] answers by reading the target's parent directory. That is one
 //! directory read **per link**, where the document memo saves one read per
 //! *pass*: a flat workspace of N documents holding N links into one directory
-//! read that directory N times, each read enumerating N entries, and `check`
-//! went quadratic on exactly that. Listings are also indexed rather than
-//! stored raw (`DirNames`), so the answer is a hash lookup and not a scan of
-//! everything the directory holds.
+//! would read that directory N times, each read enumerating N entries, and
+//! `check` would go quadratic on exactly that. Listings are also indexed
+//! rather than stored raw (`DirNames`), so the answer is a hash lookup and not
+//! a scan of everything the directory holds.
 //!
 //! [`exact_name`]: crate::graph::Graph
 //!
@@ -107,11 +107,11 @@ const BUDGET: usize = 32 * 1024 * 1024;
 const HEAD_BUDGET: usize = 32 * 1024 * 1024;
 
 /// How much of the names in the directories it has listed one memo may hold.
-/// An allowance of its own too: a listing that shared [`BUDGET`] was no
-/// longer kept once the workspace's text had spent it, and then every link
-/// into a directory listed and indexed it again. On a library of 200 MiB
-/// whose 4,177 highlights are filed in one folder, that was nine tenths of a
-/// snapshot that took a hundred seconds.
+/// An allowance of its own too: a listing that shared [`BUDGET`] would no
+/// longer be kept once the workspace's text had spent it, and then every link
+/// into a directory would list and index it again. On a library of 200 MiB
+/// with thousands of documents filed in one folder, that would be most of a
+/// snapshot's time.
 const DIR_BUDGET: usize = 32 * 1024 * 1024;
 
 /// The largest single document worth remembering. A file this big is rare
@@ -127,9 +127,9 @@ const MAX_DOCUMENT: usize = 1024 * 1024;
 /// win however the listing happened to be ordered — a single folded map would
 /// answer "the other one" whenever the wrong one was inserted last.
 ///
-/// Keyed by [`OsString`], not `String`: the scan this replaced compared
-/// [`OsStr`]s, so a name that is not UTF-8 still matched itself exactly, and
-/// dropping such an entry here would turn a document prov can open into one it
+/// Keyed by [`OsString`], not `String`: a name that is not UTF-8 must still
+/// match itself exactly, as comparing [`OsStr`]s would have it, and dropping
+/// such an entry here would turn a document prov can open into one it
 /// reports as missing.
 ///
 /// [`OsStr`]: std::ffi::OsStr
@@ -209,9 +209,9 @@ const DISCARD_ELSEWHERE: usize = 1024;
 
 /// Free what an operation remembered, without making the operation wait.
 ///
-/// Dropping ten thousand documents is a free per string and per value in
-/// each, and it was a tenth of a `check`'s main thread, spent after the
-/// answer was known. With the `parallel` feature, a large memo is dropped on
+/// Dropping ten thousand documents is a free per string and per value in each,
+/// about a tenth of a `check`'s main thread, spent after the answer is known.
+/// With the `parallel` feature, a large memo is dropped on
 /// rayon's pool instead, so the caller returns at once; a process that exits
 /// first simply never pays. Nothing observes the memory, so nothing waits on
 /// it.
@@ -236,10 +236,10 @@ fn discard(
 /// A walk of the containment tree reads the body of none of them: it wants a
 /// title and the children. So a workspace whose text is several times the
 /// budget — a library of scripture and conference talks, 200 MiB in twenty
-/// thousand documents — spent the budget on the first sixth of the tree and
-/// then read and parsed every other document where it met it, one at a time,
-/// and again in each pass that asked. Its frontmatter, all of it, is a few
-/// megabytes.
+/// thousand documents — spends the budget on the first sixth of the tree, and
+/// without heads would then read and parse every other document where it met
+/// it, one at a time, and again in each pass that asked. Its frontmatter, all
+/// of it, is a few megabytes.
 ///
 /// Handed out only to a reader that asks for the metadata alone
 /// ([`Graph::head`](crate::graph::Graph::head)): a [`Loaded`] is never made
@@ -621,10 +621,10 @@ impl ReadMemo {
 /// the writes, which in most of them is before the expensive pass has even
 /// started. Sharing the memo instead is what lets one scope cover a whole verb.
 ///
-/// The lifetime tie was also a (weak) argument that a scope cannot be stashed
-/// and left open — "a memo with no end is a cache". That argument is now
+/// A lifetime tie would also be a (weak) argument that a scope cannot be
+/// stashed and left open — "a memo with no end is a cache". Here that is
 /// discipline rather than a type: hold the guard in a local, for one operation.
-/// What has not changed is that nothing outlives it — dropping the outermost
+/// Nothing outlives it either way — dropping the outermost
 /// guard clears the memo, whether or not the graph is still around.
 #[must_use = "a read scope ends the moment its guard is dropped"]
 pub struct ReadScope(Arc<Mutex<ReadMemo>>);

@@ -82,9 +82,9 @@ impl<FS, Ix: IdIndex> Graph<FS, Ix> {
     /// alias-shaped target (a bare name) resolves through `titles` when one is
     /// supplied — `Unique` to its path, `Ambiguous` to
     /// [`Target::AmbiguousAlias`], and `Unknown` falling through to a path (so a
-    /// nominal link to nothing surfaces as a missing/broken path, exactly as
-    /// before aliases existed). With `titles` `None`, alias resolution is off
-    /// and this is the pure path/id resolver.
+    /// nominal link to nothing surfaces as a missing/broken path). With
+    /// `titles` `None`, alias resolution is off and this is the pure path/id
+    /// resolver.
     pub fn resolve_link_with(
         &self,
         doc: &Path,

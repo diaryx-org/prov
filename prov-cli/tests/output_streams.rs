@@ -130,7 +130,7 @@ fn mutations_put_the_resulting_path_on_stdout_and_narration_on_stderr() {
         "duplicate narrates on stderr: {err:?}"
     );
 
-    // `set`/`unset` — stdout is the edited document's path (was previously silent).
+    // `set`/`unset` — stdout is the edited document's path.
     let (out, _) = ok(&dir, &["set", "zig.md", "summary", "a note"]);
     assert_eq!(
         out.trim(),

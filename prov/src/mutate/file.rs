@@ -2,12 +2,12 @@
 //!
 //! A filing entry (`filing.<name>`: `under`, `field`, `nest`) describes where a
 //! record goes, and [`FilingSpec::route`] cuts a record's value into the index
-//! titles it names — `["2026", "2026-07"]`. Until this verb, what happened next
-//! was every frontend's to write: resolve the anchor, look for each index among
-//! the children of the one above, make the ones that are missing, and stamp
-//! each new one so the next look finds it. Three frontends meant three answers
-//! to "is this the July index", and the one the writer of the next record got
-//! decided whether July grew a twin.
+//! titles it names — `["2026", "2026-07"]`. What happens next — resolve the
+//! anchor, look for each index among the children of the one above, make the
+//! ones that are missing, and stamp each new one so the next look finds it — is
+//! not every frontend's to write: three frontends would mean three answers to
+//! "is this the July index", and the one the writer of the next record got
+//! would decide whether July grew a twin.
 //!
 //! [`Workspace::file`] is that walk, once. It returns the **container** and
 //! leaves the record to the caller: the record's name, grammar and opening

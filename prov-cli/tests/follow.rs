@@ -64,8 +64,8 @@ impl Federation {
             "---\nid: org1\ntitle: Org\ncontents:\n- 'id:alpha/alpha1'\n\
              - 'id:beta/beta1'\n- 'id:gamma/gamma1'\n---\n",
         );
-        // Each peer is the phase-0 shape: a node naming its root, and a root
-        // that says what contains it by foreign id.
+        // Each peer is a node naming its root, and a root that says what
+        // contains it by foreign id.
         let alpha = Self::workspace(
             &root,
             "alpha",

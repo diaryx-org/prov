@@ -1,9 +1,8 @@
 //! The field path `get`, `set` and `unset` take.
 //!
 //! A list item is named `contents[0]`, as fig names it and as `prov check`
-//! names a finding's field; `contents.0`, the spelling these commands took
-//! first, names the same item. Both must keep working, for every command
-//! that takes a path.
+//! names a finding's field; `contents.0`, the older spelling, names the same
+//! item. Both must keep working, for every command that takes a path.
 
 use std::path::Path;
 use std::process::Command;

@@ -8,11 +8,11 @@
 //! arithmetic rather than a second copy.
 //!
 //! Hand-rolled from the system clock rather than pulling in a date crate, in
-//! the spirit of the dependency-free SHA-256 and journal checksum.
+//! the spirit of the dependency-free journal checksum.
 
 /// The current time as an RFC 3339 UTC timestamp with microsecond precision
 /// (`2026-07-16T14:30:00.123456Z`) — the machine-standard value prov stores for
-/// provenance fields like `updated` and a history event's `created` (DESIGN §2:
+/// provenance fields like `updated` and a confirmation's `at` (DESIGN §2:
 /// prov-maintained ⟹ prov owns the format, and human-friendly rendering is a
 /// viewer's job).
 ///
@@ -21,7 +21,7 @@
 /// remembered at each site.
 ///
 /// Hand-rolled from the system clock rather than pulling in a date crate, in the
-/// spirit of the dependency-free SHA-256 and journal checksum. A pre-epoch clock
+/// spirit of the dependency-free journal checksum. A pre-epoch clock
 /// (only a badly-wrong system) formats as the epoch.
 pub(crate) fn now_rfc3339() -> String {
     let since = std::time::SystemTime::now()
@@ -74,8 +74,8 @@ fn local_offset_minutes() -> i32 {
 /// number of digits would defeat exactly that: `…10.1Z` against `…10.12Z`
 /// compares `Z` (0x5A) with `2` (0x32) at the second fraction digit, so the
 /// shorter one sorts later. Fixed width keeps a plain string comparison a correct
-/// total order. (Timestamps written before this precision existed carry no
-/// fraction at all; readers normalize — see `prov::history`.)
+/// total order. (An older prov's timestamps carry no fraction at all; readers
+/// compare instants rather than text — see `prov::Confirmation::is_stale`.)
 fn rfc3339(secs: u64, micros: u32) -> String {
     let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
     let (hour, min, sec) = (rem / 3600, (rem % 3600) / 60, rem % 60);

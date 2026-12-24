@@ -19,14 +19,14 @@
 //! parks nothing. `restore` reads one record and repairs the graph around a file
 //! the caller has already put back.
 //!
-//! # The bin this replaced
+//! # The legacy recycle bin
 //!
-//! Before the log there was a recycle bin, which moved the bytes under an
-//! unreached `recyclebin/items/` and moved them back. A workspace that still
-//! declares one keeps working: the legacy `recycle_bin` pointer resolves
+//! A workspace may still declare a recycle bin, the older form that moved a
+//! deleted document's bytes under an unreached `recyclebin/items/`. It keeps
+//! working: the legacy `recycle_bin` pointer resolves
 //! ([`deletions_pointer`](crate::Workspace::deletions_pointer)), `items/` stays
-//! parked out of every walk, and `restore` still moves parked bytes home when
-//! the record names them. Nothing writes a new one.
+//! parked out of every walk, and `restore` moves parked bytes home when the
+//! record names them. Nothing writes a new one.
 
 use std::path::{Path, PathBuf};
 
@@ -119,9 +119,9 @@ impl Deletion {
 ///
 /// Both legacy spellings are accepted: `body_from` for `body`, and `bin` /
 /// `body_bin` for the paths a recycle bin parked its bytes at. A record from a
-/// bin therefore restores by *moving the bytes home*, exactly as it always did,
-/// while a record from a log restores by repairing the graph around bytes the
-/// caller has already put back.
+/// bin therefore restores by *moving the bytes home*, while a record from a log
+/// restores by repairing the graph around bytes the caller has already put
+/// back.
 struct Record {
     parent: Option<PathBuf>,
     body: Option<PathBuf>,
@@ -264,10 +264,9 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// it back would leave that document's own frontmatter claiming an id it no
     /// longer holds. Only the author can say which should keep it.
     ///
-    /// A record written by the **recycle bin** this replaced names bytes parked
-    /// under `items/`, and restores the way it always did: the parked file is
-    /// moved home as part of the same change set, so nothing has to be put back
-    /// first.
+    /// A record written by a legacy **recycle bin** names bytes parked under
+    /// `items/`, and restores from there: the parked file is moved home as part
+    /// of the same change set, so nothing has to be put back first.
     ///
     /// `root_doc` names the workspace root, from which the log is discovered.
     pub async fn restore(&mut self, from: &Path, root_doc: &Path) -> Result<()> {
@@ -427,10 +426,9 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// a `id:<id>` reference to a forgotten document remains diagnosable
     /// rather than silently reissuable.
     ///
-    /// A workspace still on the **recycle bin** this replaced has bytes parked
-    /// under `items/`, and those are destroyed here — which is what emptying a
-    /// bin always meant, and the only thing in prov that destroys bytes it was
-    /// keeping.
+    /// A workspace still on a legacy **recycle bin** has bytes parked under
+    /// `items/`, and those are destroyed here — which is what emptying a bin
+    /// means, and the only thing in prov that destroys bytes it was keeping.
     pub async fn clear_deletions(&mut self, root_doc: &Path) -> Result<usize> {
         let log = self
             .deletions_path(root_doc)
@@ -584,8 +582,8 @@ mod tests {
         .unwrap();
         assert!(danglers.is_empty(), "{danglers:?}");
 
-        // The bytes are gone. This is the whole difference from the bin: prov
-        // kept nothing, and says so by keeping nothing.
+        // The bytes are gone, and nothing is parked anywhere: prov kept
+        // nothing.
         assert!(!dir.join("note.md").exists());
         assert!(!dir.join("recyclebin").exists(), "nothing is parked");
 
@@ -659,9 +657,9 @@ mod tests {
 
     #[test]
     fn restore_refuses_when_the_bytes_are_not_back_and_says_what_to_do() {
-        // The one refusal that is new, and the one a user will meet most: the
-        // old verb moved bytes home, so "restore" on its own used to be enough.
-        // A bare failure to find a file would not tell them what changed.
+        // The refusal a user will meet most: prov kept no bytes, so putting
+        // them back is the caller's step. A bare failure to find a file would
+        // not tell them that.
         let (dir, _) = a_note("restore-no-bytes");
         block_on(ws(&dir).delete(Path::new("note.md"), false)).unwrap();
 
@@ -1056,10 +1054,9 @@ mod tests {
 
     #[test]
     fn a_legacy_bin_record_still_restores_by_moving_its_parked_bytes_home() {
-        // The migration path. A workspace that binned documents before the log
-        // replaced it has their only copy under `items/`, reachable through the
-        // old pointer — so `restore` has to keep moving those home, or the rename
-        // would strand them.
+        // A workspace with a legacy recycle bin has the only copy of what it
+        // binned under `items/`, reachable through the legacy pointer — so
+        // `restore` has to move those home, or they would be stranded.
         let dir = tempdir("legacy-restore");
         write(
             &dir,
@@ -1091,9 +1088,9 @@ mod tests {
 
     #[test]
     fn a_legacy_bin_is_emptied_by_clearing_its_deletions() {
-        // `empty-bin`'s job, under the verb that replaced it: an unmigrated bin
-        // has bytes to destroy, and forgetting the records without them would
-        // leave the bytes orphaned under `items/` with nothing naming them.
+        // Emptying a legacy bin is this verb's job too: an unmigrated bin has
+        // bytes to destroy, and forgetting the records without them would leave
+        // the bytes orphaned under `items/` with nothing naming them.
         let dir = tempdir("legacy-clear");
         write(
             &dir,

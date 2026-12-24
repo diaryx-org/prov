@@ -57,8 +57,8 @@
 //! from [`PeerLookup::confirm`] — the peer is opened, its own `workspace_id` is
 //! read, and a workspace that calls itself something else is reported as
 //! [`Mismatched`](PeerLookup::Mismatched) instead of followed. `prov peer add`
-//! still warns at record time, because catching it there is kinder; it is no
-//! longer the only thing standing between a stale line and the wrong documents.
+//! still warns at record time, because catching it there is kinder; it is not
+//! the only thing standing between a stale line and the wrong documents.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -79,8 +79,8 @@ static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// Resolve where this invocation reads and writes the peer map. Called once,
 /// from `main`.
 ///
-/// The order matches `--cache-dir`/`PROV_CACHE_DIR` and `-C`/`PROV_ROOT`, so the
-/// CLI's three device-local settings behave alike:
+/// The order matches `-C`/`PROV_ROOT` and `--by`/`PROV_ACTOR`, so the CLI's
+/// device-local settings behave alike:
 ///
 /// 1. `--peers <FILE>`
 /// 2. `PROV_PEERS`
@@ -377,11 +377,11 @@ pub(crate) fn cmd_peer(action: PeerAction) -> CmdResult {
                 .map_err(|e| format!("{}: {e}", dir.display()))?;
             // Discovering the peer's root is what turns "a directory" into "a
             // workspace", and it is the first chance to notice that the name
-            // being recorded is not the name that workspace answers to. It is no
-            // longer the *last* chance — `peer resolve` asks again at the moment
-            // it matters, because a line true when it was written can be stale by
-            // the time it is followed — so this is advice, given early, and the
-            // entry is recorded either way.
+            // being recorded is not the name that workspace answers to. It is
+            // not the *last* chance — `peer resolve` asks again at the moment
+            // it matters, because a line true when it was written can be stale
+            // by the time it is followed — so this is advice, given early, and
+            // the entry is recorded either way.
             let location = prov::PeerLocation::Path(dir.clone());
             match find_root_quiet_at(&dir) {
                 Ok(peer_ctx) => {

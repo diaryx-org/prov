@@ -44,14 +44,13 @@ pub fn sidecar_candidates(payload: &Path) -> impl Iterator<Item = PathBuf> + '_ 
 /// A directory listing turned around: which of its files are conventionally
 /// named sidecars, and for what.
 ///
-/// The lookup used to run the other way — build all six `<payload>.<ext>`
+/// The other way round would be to build all six `<payload>.<ext>`
 /// candidates for a file and ask an ordered set of the listing whether it holds
-/// any of them. That is six `PathBuf` allocations and six ordered-set probes
-/// *per file scanned*, to answer "no" in every workspace with no attachments in
-/// it; over twenty thousand documents it was 16% of a `check`, most of it
-/// comparing paths component by component inside the set.
+/// any of them: six `PathBuf` allocations and six ordered-set probes
+/// *per file scanned*, to answer "no" in every workspace with no attachments
+/// in it.
 ///
-/// Inverting it costs one pass over the listing — the same
+/// Inverting the lookup costs one pass over the listing — the same
 /// `<payload>.<ext>` convention read backwards, so the two are exact inverses —
 /// and leaves the per-file question a single hash lookup that usually misses.
 /// A workspace with no attachments builds an empty map and every probe is that
@@ -138,9 +137,9 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// costs one hash lookup rather than a stat per metadata extension — this
     /// runs per file in the flat title and id scans, and per reachable path in
     /// the vocabulary and fixity passes
-    /// (`validate::Workspace::reachable_documents`). A sidecar outside the
-    /// listing the probe was built over therefore does not shadow, which is the
-    /// same bound the scans themselves observe.
+    /// ([`reachable_documents`](Graph::reachable_documents)). A sidecar
+    /// outside the listing the probe was built over therefore does not shadow,
+    /// which is the same bound the scans themselves observe.
     pub async fn is_shadowed_payload(&self, path: &Path, probe: &ShadowProbe) -> bool {
         for candidate in probe.sidecars_for(path) {
             if self.sidecar_claims(candidate, path).await {

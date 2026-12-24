@@ -35,9 +35,9 @@ use super::tombstone::Deletion;
 ///
 /// Not a judgment about which is right. A person at a terminal who has just
 /// deleted something wants to be told what now points at nothing; a GUI that
-/// deletes on a click and shows the user a sidebar has been building that list
-/// and dropping it. `Report` stays the default, so the verb that says it
-/// diagnoses still does.
+/// deletes on a click and shows the user a sidebar would build that list only
+/// to drop it. `Report` stays the default, so the verb that says it diagnoses
+/// still does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Diagnosis {
     /// Census the reachable graph and report every inbound reference the
@@ -394,9 +394,9 @@ mod tests {
     }
 
     /// The separated-body guard is one `read_dir` of the subject's own
-    /// directory, and it used to open every document in it. A vault keeping a
-    /// month of daily notes in one folder therefore paid nine document reads to
-    /// delete the tenth — more than everything else an undiagnosed delete does,
+    /// directory, and must not open every document in it: a vault keeping a
+    /// month of daily notes in one folder would pay a read of every other note
+    /// to delete one — more than everything else an undiagnosed delete does,
     /// put together. Only a whole-file metadata neighbour can own a body, and
     /// that is a question about the path.
     #[test]
@@ -538,9 +538,6 @@ mod tests {
         // almost always a mistake for the node beside it, so it is refused with
         // the node named — the node is what carries the id, the links and the
         // title, and it is what the user meant.
-        //
-        // Found by the generated sequences in `super::properties`, which reached
-        // `separate` then `delete` on the resulting body in two operations.
         let dir = tempdir("delete-separated-body");
         write(&dir, "index.md", "---\ncontents:\n- b.yaml\n---\n");
         write(&dir, "b.yaml", "part_of: index.md\ncontent: b.md\n");

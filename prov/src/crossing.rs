@@ -17,8 +17,8 @@
 //!
 //! This keeps the promise [`peer`](prov_graph::peer) makes rather than breaking
 //! it. Following a foreign reference is still "a *second step* after
-//! resolution, taken by a caller that wants it"; all that changes is that prov
-//! ships that second step once instead of each host writing it.
+//! resolution, taken by a caller that wants it"; prov ships that second step
+//! once instead of each host writing it.
 //!
 //! ## What stays refused
 //!
@@ -291,18 +291,18 @@ impl std::fmt::Display for Refusal {
 
 /// Open the read-only [`Workspace`] a [`Discovered`] describes.
 ///
-/// The library half of `prov-cli`'s `workspace()`, minus the identity policy —
-/// which cannot come across, because it is a policy *type* there rather than a
-/// value, and is what lets identity compile out entirely. The index half is
-/// exactly the CLI's: parsed from the registry document the root declares, or,
-/// under an [`IdStorage`](prov_graph::IdStorage) mode that keeps no registry,
-/// rebuilt by scanning each document's own `id` field. A declared registry file
-/// that is not on disk is an empty index rather than an error — a workspace that
-/// has declared one and not yet written it is mid-bootstrap, not broken.
+/// The read-only counterpart of [`Workspace::open_for_writing`], minus the
+/// identity policy — which cannot come across, because it is a policy *type*
+/// there rather than a value, and is what lets identity compile out entirely.
+/// The index half is the same: parsed from the registry document the root
+/// declares, or, under an [`IdStorage`](prov_graph::IdStorage) mode that keeps
+/// no registry, rebuilt by scanning each document's own `id` field. A declared
+/// registry file that is not on disk is an empty index rather than an error — a
+/// workspace that has declared one and not yet written it is mid-bootstrap, not
+/// broken.
 ///
 /// Public because it is the same opening a host doing anything else with a
-/// [`Discovered`] needs; `prov-cli`'s `workspace()` could reasonably call it for
-/// its index half and add the identity policy on top.
+/// [`Discovered`] needs.
 pub async fn open_discovered<FS: Storage + Clone>(
     fs: &FS,
     discovered: &Discovered,
@@ -551,7 +551,7 @@ pub struct Federation {
 /// tree that has no foreign leaves. Under
 /// [`NoPeers`](prov_graph::NoPeers) the result is exactly
 /// [`tree`](Workspace::tree) with every foreign leaf carrying
-/// [`Refusal::Unknown`], which is why no existing caller changes behaviour.
+/// [`Refusal::Unknown`].
 ///
 /// `peers` answers for the origin. A peer the walk crosses into answers for
 /// itself first: the workspaces nested in *its* folder
@@ -888,9 +888,9 @@ mod tests {
         write(dir, "org/README.md", doc);
     }
 
-    /// A sub-workspace in the phase-0 shape: a node naming its root, a root
-    /// that says what contains it by foreign id, and — unless it is anonymous —
-    /// a name to be referenced by.
+    /// A sub-workspace: a node naming its root, a root that says what contains
+    /// it by foreign id, and — unless it is anonymous — a name to be referenced
+    /// by.
     fn sub(dir: &Path, at: &str, declares: Option<&str>, id: &str, title: &str, contents: &[&str]) {
         let mut node = String::from("root: README.md\nid_storage: frontmatter\n");
         if let Some(name) = declares {
@@ -1012,9 +1012,8 @@ mod tests {
 
     #[test]
     fn no_peers_refuses_every_foreign_leaf_and_changes_nothing_else() {
-        // The default everywhere, and the reason no existing caller changes
-        // behaviour: the federated tree *is* the tree, with a reason attached
-        // to each leaf that was already a leaf.
+        // The default everywhere: the federated tree *is* the tree, with a
+        // reason attached to each leaf that was already a leaf.
         let dir = federation("no-peers");
         let ws = open(&dir.join("org"));
         let plain = block_on(ws.tree("README.md")).unwrap();

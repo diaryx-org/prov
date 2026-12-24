@@ -59,8 +59,9 @@ impl FailAtWrite {
 
 /// The read half of a test backend that fakes only writes: forwarded verbatim to
 /// [`StdFs`]. Three of the backends below differ from a real local filesystem
-/// exclusively in *what they refuse to write*, so spelling their reads out four
-/// times would be four copies of the same nine lines with nothing to say.
+/// exclusively in *what they refuse to write*, so spelling their reads out
+/// three times would be three copies of the same nine lines with nothing to
+/// say.
 macro_rules! reads_like_stdfs {
     ($ty:ty) => {
         impl ReadStorage for $ty {
@@ -266,7 +267,7 @@ pub(crate) struct RecordingFs {
 /// writes and durability all behave like the real thing.
 ///
 /// Documents only: nothing here tallies raw byte reads, because no pass of
-/// prov's spends them wholesale any more.
+/// prov's spends them wholesale.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct CountingFs {
     /// `read_to_string` — documents. What the traversal passes spend.
@@ -559,9 +560,9 @@ mod tests {
         // The two flushes and their two strengths are the assertion. A staging
         // flush weaker than `Ordered` would let the rename be seen before the
         // bytes it publishes; a third flush, of the target under its final name,
-        // would flush an inode nothing has written to since — the waste this
-        // protocol was tightened to drop, and the reason the exact event list is
-        // pinned rather than merely searched for the steps it ought to contain.
+        // would flush an inode nothing has written to since — a waste, and the
+        // reason the exact event list is pinned rather than merely searched for
+        // the steps it ought to contain.
         let root = tmp("protocol");
         std::fs::write(root.join("doc.md"), "old").unwrap();
         let fs = RecordingFs::local();

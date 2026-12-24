@@ -25,7 +25,7 @@
 //! document it resolves to — its workspace path — and labelled by that
 //! document's title. `[Ruth Harris](id:…)` and `[Grandma](id:…)` are one
 //! person, and relabelling a link must not move a document between groups. A
-//! reference that resolves to nothing groups by its text, as it always did.
+//! reference that resolves to nothing groups by its text.
 
 use std::collections::BTreeMap;
 
@@ -241,7 +241,7 @@ mod tests {
         );
     }
 
-    /// The wart the split was for: a document under two groups is *one*
+    /// What the split is for: a document under two groups is *one*
     /// document, and `len` says so while `placements` counts the rows drawn.
     #[test]
     fn len_counts_documents_and_placements_counts_rows() {
@@ -323,7 +323,7 @@ mod tests {
         );
     }
 
-    /// The union the `group:` chain could not say: a document under every day
+    /// A union of two fields: a document under every day
     /// it has a date for, and once under a day both dates fall on.
     #[test]
     fn a_union_puts_a_document_under_each_of_its_keys() {

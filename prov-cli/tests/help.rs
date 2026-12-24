@@ -4,8 +4,7 @@
 //! may use, one line each, so its contract is the shape: exactly one line on
 //! stdout, nothing on stderr, success, and a pointer to the full help.
 //!
-//! Also here: an error the old skill text had to warn about — a missing
-//! `--in` parent — now names the file, so the warning could go.
+//! Also here: the error for a missing `--in` parent names the file.
 
 use std::process::{Command, Output};
 

@@ -30,36 +30,34 @@
 //! Housed here: the read primitive ([`load`]) every pass shares, link
 //! resolution ([`resolve`], [`Target`]) built on top of it, the census types
 //! with the spanning-tree walker that fills them in, and the [`tree`] walker.
-//! They stay `impl`ed on [`Graph`] rather
-//! than a graph type of its own, but they no longer *require* it: every
-//! function here is bounded on [`ReadStorage`](crate::fs::ReadStorage) and
+//! They are `impl`ed on [`Graph`], and every function here is bounded on
+//! [`ReadStorage`](crate::fs::ReadStorage) and
 //! [`IdIndex`](crate::index::IdIndex) — the read halves of the two ports — and
 //! on nothing else. That is a compiler-checked statement, not a convention: the
 //! read core cannot write a byte or change a registration, because the traits
 //! it is generic over have no method that could.
 //!
-//! Those two splits exist for a consumer that does not exist yet: a language
-//! server, a renderer, a browser viewer — anything that must traverse a
-//! workspace without the authority to change it, and without linking the
-//! machinery that would. Narrowing the bounds is the step that proves such a
-//! consumer is *possible*; extracting a `prov-graph` crate is the step that
-//! makes it *cheap*, and follows from here as a file move rather than a
-//! redesign.
+//! Those two splits exist for a language server, a renderer, a browser viewer
+//! — anything that must traverse a workspace without the authority to change
+//! it, and without linking the machinery that would. The narrow bounds make
+//! such a consumer *possible*; `prov-graph` being a crate of its own makes it
+//! *cheap*.
 //!
 //! `graph` is also the crate's sole *surface* onto
-//! [`ReadStorage`](crate::fs::ReadStorage): every other module reaches the
-//! filesystem for reads through a `Workspace` method housed here rather than
+//! [`ReadStorage`](crate::fs::ReadStorage): every other module (bar
+//! [`crate::node`], handed the port by the scans here) reaches the
+//! filesystem for reads through a [`Graph`] method housed here rather than
 //! calling `self.fs()` directly. Most of that surface is [`load`] — clamped
 //! against root escape and served from the read-scope memo — but a handful of
 //! call sites (existence checks, a directory listing, a raw byte read for
-//! something that is not a document) never wanted the clamp or the memo; those
+//! something that is not a document) want neither the clamp nor the memo; those
 //! go through [`probe`]'s raw primitives instead.
 //!
 //! **What this module does not depend on.** `graph` imports the mechanism
 //! layers below it — [`crate::document`], [`crate::link`], [`crate::title`],
 //! [`crate::identity`], and the generic [`crate::index::IdIndex`] — but
-//! never a *policy* module (`crate::config`, `crate::validate`,
-//! `crate::about`). The census walk raises [`StructuralFact`]s rather than
+//! never a *policy* layer (`prov-config`, or `prov`'s `validate` and `about`).
+//! The census walk raises [`StructuralFact`]s rather than
 //! `prov`'s `Finding`s for exactly this reason: `Finding`
 //! is `validate`'s vocabulary, and a walker that constructed one directly
 //! would pull that policy layer's whole enum (and its config-, fixity-, and
@@ -71,12 +69,12 @@
 //! only reach beyond a bare path/id resolver is [`crate::title::TitleIndex`], which
 //! is itself a derived cache with no policy of its own (DESIGN §5) — the same
 //! dependency [`census`] already carries. That is a stable seam, not a design
-//! gap the coupling papers over, so no `Resolve` trait was introduced here: it
-//! would exist only to abstract a single already-generic parameter
+//! gap the coupling papers over, so there is no `Resolve` trait here: it would
+//! exist only to abstract a single already-generic parameter
 //! (`Ix: IdIndex`) and a self-contained cache type, and would cost a layer
 //! of indirection for no dependency this module does not already own.
 //!
-//! [`crate::peer`] is not that trait arriving late. It abstracts a dependency
+//! [`crate::peer`] is not that trait. It abstracts a dependency
 //! this module genuinely does not have — a map from a workspace *name* to a
 //! location, which only a host holds — and nothing here consumes it: no method
 //! below takes a resolver and [`Graph`] grows no third parameter for one.
@@ -118,14 +116,15 @@ use crate::relation::RelationSet;
 /// The settings a *read* of a workspace depends on — the whole of what
 /// traversal needs to be told about the workspace it is traversing.
 ///
-/// Three fields out of the ten a full workspace is configured with, and the cut
-/// is not arbitrary: these are the only ones that change what a link *resolves
-/// to*. [`relations`](Self::relations) says which metadata fields are edges at
-/// all; [`workspace_id`](Self::workspace_id) is what lets a foreign
-/// `id:<ws>/<id>` reference be recognized as pointing back here rather than
-/// away; [`id_storage`](Self::id_storage) says whether a document's own
-/// frontmatter is a place an id can be found. The other seven — link style,
-/// reference style, embed format and style, fixity, history — govern how prov
+/// A few fields out of the many a full workspace is configured with, and the
+/// cut is not arbitrary: these are the only ones that change what a link
+/// *resolves to*. [`relations`](Self::relations) says which metadata fields are
+/// edges at all; [`references`](Self::references) says which metadata paths are
+/// links beside them; [`workspace_id`](Self::workspace_id) is what lets a
+/// foreign `id:<ws>/<id>` reference be recognized as pointing back here rather
+/// than away; [`id_storage`](Self::id_storage) says whether a document's own
+/// frontmatter is a place an id can be found. The rest — link style, reference
+/// style, embed format and style, fixity — govern how prov
 /// *writes*, and a reader that never writes has no use for any of them.
 /// [`parking`](Self::parking) is the same kind of setting: it decides which
 /// documents a `[[name]]` can resolve to, by keeping a store's interior out

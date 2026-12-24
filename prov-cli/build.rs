@@ -26,7 +26,7 @@
 //!   commit. [`in_prov_repo`] rejects a repository that does not track this
 //!   crate's own manifest.
 //! - **`about.md`.** The generated page's `generated_by:` field takes
-//!   `CARGO_PKG_VERSION` directly (see `about_context` in `main.rs`) and is a
+//!   `CARGO_PKG_VERSION` directly (see `about_context` in `about.rs`) and is a
 //!   committed file — a hash in there would fail `prov about --check` on every
 //!   commit that did not regenerate it. This string is for `--version` alone.
 //!

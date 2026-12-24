@@ -6,12 +6,12 @@
 //! with no pointer relation, no manifest, no config axis, no dedup, no
 //! reachability rule. The entire point is that it must not depend on anything
 //! living *inside* the workspace — an imperative one-off action, not a standing
-//! behavior, so there is nothing about it in the config document (compare
-//! `mutate::recycle`, which *is* a graph citizen: a pointer relation, a
-//! reachable folder, a config axis). Every file and directory under the root is
-//! copied bytes-verbatim, including hidden files and a transient
-//! `.prov-journal` (correct to copy: a restored copy rolls forward to a
-//! consistent state via the existing recovery path, `prov check`/`recover`).
+//! behavior, so there is nothing about it in the config document (compare the
+//! deletion log, which *is* a graph citizen: a pointer relation, a reachable
+//! document, a config axis). Every file and directory under the root is copied
+//! bytes-verbatim, including hidden files and a transient `.prov-journal`
+//! (correct to copy: a restored copy rolls forward to a consistent state via
+//! the existing recovery path, `prov check`/`recover`).
 //!
 //! It lives in the CLI, not the library, for the same reason: [`prov::fs::Storage`]
 //! is a port sized to the scan/traverse/mutate engine's needs (an async,

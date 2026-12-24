@@ -118,8 +118,8 @@ pub trait IndexStore: IdIndex {
     /// there is nothing left to undo, while `dirty` clears only when the write
     /// actually went out. A store with no home stages nothing yet still commits
     /// successfully — leaving its checkpoint outstanding would make the *next*
-    /// op's `prov`'s `change`(`prov`'s `Workspace::change`) mistake it for one
-    /// abandoned mid-edit and unwind a mutation that fully happened.
+    /// op's `Workspace::change` (in `prov`) mistake it for one abandoned
+    /// mid-edit and unwind a mutation that fully happened.
     ///
     /// [`pending_write`]: IndexStore::pending_write
     fn committed(&mut self, persisted: bool) {
@@ -265,11 +265,10 @@ impl IndexStore for InMemoryIndex {
     /// Moving an id onto a path is the same bijection-safe upsert as
     /// registering it there fresh — displacing in either direction must not
     /// leave the other map pointing at the old counterpart — so this *is*
-    /// [`register`](IndexStore::register), not a near-duplicate of it. Before
-    /// this delegated, a displacement in the new-path direction went
-    /// unevicted: `new_path`'s previous id kept a forward entry pointing at a
-    /// path it no longer owned, the exact two-ids-one-path break `register`
-    /// was fixed against in 11abd38.
+    /// [`register`](IndexStore::register), not a near-duplicate of it. An
+    /// unevicted displacement in the new-path direction would leave
+    /// `new_path`'s previous id a forward entry pointing at a path it no longer
+    /// owned: two ids for one path.
     fn set_path(&mut self, id: &Id, new_path: &Path) {
         self.register(id, new_path);
     }
@@ -709,18 +708,6 @@ impl IdIndex for FileIndex {
 }
 
 impl IndexStore for FileIndex {
-    /// Registering an id **retires its tombstone**, because the id is live
-    /// again and a record cannot be both. This is not a hypothetical pairing:
-    /// `restore` from the recycle bin re-registers the very id `recycle`
-    /// tombstoned, so the sequence runs whenever a delete is undone.
-    ///
-    /// [`render`](Self::render) has always resolved the two in this direction —
-    /// it lays the live records down *over* the tombstones — so without this the
-    /// store disagrees with its own serialization until the process restarts,
-    /// and a round trip through the registry document silently "changes" it.
-    /// Nothing is lost by forgetting the tombstone: `is_known` stays true
-    /// through `resolve` while the id is live, so mint-by-rejection cannot
-    /// reissue it, and retiring it again tombstones it again.
     /// Registering maintains the tombstone set in **both** directions, which is
     /// what makes "an ID is never reissued" (DESIGN §10) true of this store
     /// rather than merely intended.
@@ -737,18 +724,17 @@ impl IndexStore for FileIndex {
     ///
     /// *Un-retires what it registers.* An id being registered is live, and a
     /// record cannot be both live and retired. This runs whenever a delete is
-    /// undone: `restore` re-registers the very id `recycle` tombstoned.
-    /// [`render`](Self::render) has always resolved the pair this way — it lays
-    /// the live records over the tombstones — so without this the store
-    /// disagrees with its own serialization until the process restarts. Nothing
-    /// is lost by forgetting the tombstone, because the id is `is_known` through
-    /// `resolve` while it is live, and the clause above tombstones it again if it
-    /// is ever displaced.
+    /// undone: `restore` re-registers the very id `delete` tombstoned.
+    /// [`render`](Self::render) resolves the pair the same way — it lays the
+    /// live records over the tombstones — so without this the store disagrees
+    /// with its own serialization until the process restarts. Nothing is lost
+    /// by forgetting the tombstone, because the id is `is_known` through
+    /// `resolve` while it is live, and the clause above tombstones it again if
+    /// it is ever displaced.
     ///
     /// The two clauses only work together. Un-retiring without retiring the
     /// displaced would make the forgetting *easier* to reach: an id restored
-    /// from the bin and then displaced would have no tombstone left to fall back
-    /// on.
+    /// and then displaced would have no tombstone left to fall back on.
     fn register(&mut self, id: &Id, path: &Path) {
         if let Some(displaced) = self.live.id_for_path(path)
             && displaced != *id
@@ -864,7 +850,7 @@ fn bare_yaml_key_is_string(key: &Id) -> bool {
 ///
 /// A line scan of the block `registry:` mapping, which is the only layout prov
 /// writes. A flow mapping or a key spelled across lines is not recovered; its
-/// record reads as the parser reads it, as before.
+/// record reads as the parser reads it.
 fn bare_registry_keys(text: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let mut inside = false;
@@ -1059,10 +1045,10 @@ mod tests {
 
     #[test]
     fn a_displacing_register_leaves_no_stale_entry_in_either_map() {
-        // The index is a bijection, and `register` is the one mutator that used to
-        // be able to break it: displacing in one direction left the other map
-        // pointing at the old counterpart, so the registry claimed two paths for
-        // one id. A caller should refuse the collision up front
+        // The index is a bijection, and `register` must keep it one: displacing
+        // in only one direction would leave the other map pointing at the old
+        // counterpart, so the registry would claim two paths for one id. A
+        // caller should refuse the collision up front
         // (`registration_conflict`); this is what keeps the store coherent when
         // one slips through anyway.
         let (a, b) = (Id("aaaaaaa".into()), Id("bbbbbbb".into()));
@@ -1092,13 +1078,13 @@ mod tests {
 
     #[test]
     fn a_displacing_set_path_leaves_no_stale_entry_in_either_map() {
-        // `set_path` used to take only half of `register`'s care: it evicted the
-        // *moving* id's old reverse entry but ignored what `reverse.insert` at the
-        // new path returned, so a displaced id's forward entry survived pointing
-        // at a path it no longer owned — two ids resolving to one path. A caller
-        // should refuse the collision up front (`Workspace::move_conflict`); this
-        // is what keeps the store coherent when one slips through anyway, exactly
-        // as `a_displacing_register_leaves_no_stale_entry_in_either_map` covers
+        // `set_path` owes all of `register`'s care: evicting only the *moving*
+        // id's old reverse entry would leave a displaced id's forward entry
+        // pointing at a path it no longer owned — two ids resolving to one
+        // path. A caller should refuse the collision up front
+        // (`Workspace::move_conflict`); this is what keeps the store coherent
+        // when one slips through anyway, exactly as
+        // `a_displacing_register_leaves_no_stale_entry_in_either_map` covers
         // for `register`.
         let (a, b) = (Id("aaaaaaa".into()), Id("bbbbbbb".into()));
         let mut ix = InMemoryIndex::new();
@@ -1112,8 +1098,7 @@ mod tests {
         assert_eq!(ix.id_for_path(Path::new("two.md")), Some(a));
         assert_eq!(ix.id_for_path(Path::new("one.md")), None);
         // `b`'s forward entry must not survive pointing at a path it no longer
-        // owns — the exact break that made `id:b` links resolve to the wrong
-        // document.
+        // owns, or `id:b` links would resolve to the wrong document.
         assert_eq!(ix.resolve(&b), None);
         assert_eq!(ix.len(), 1);
     }
@@ -1252,11 +1237,11 @@ Prose does not belong in a record store.
 
     #[test]
     fn re_registering_an_id_retires_its_tombstone() {
-        // The `restore`-from-bin path: `recycle` tombstones the id, `restore`
-        // registers it again. A record cannot be live and retired at once, and
-        // `render` has always resolved that in favour of live — so the in-memory
-        // store must agree, or it disagrees with its own serialization until the
-        // process restarts.
+        // The `restore` path: `delete` tombstones the id, `restore` registers
+        // it again. A record cannot be live and retired at once, and `render`
+        // resolves that in favour of live — so the in-memory store must agree,
+        // or it disagrees with its own serialization until the process
+        // restarts.
         let mut ix = FileIndex::new(prov_graph::MetaFormat::Yaml);
         let id = Id("ccc333c".into());
         ix.set_host("registry.yaml", "title: ID registry\n")
@@ -1280,14 +1265,14 @@ Prose does not belong in a record store.
     #[test]
     fn a_restored_id_that_is_later_displaced_is_still_never_reissued() {
         // The two clauses of `register` in one sequence — and the reason they
-        // had to land together. Un-retiring on registration, without retiring
-        // what a registration displaces, would make this the *easiest* way to
-        // forget an id rather than an impossible one.
+        // belong together. Un-retiring on registration, without retiring what a
+        // registration displaces, would make this the *easiest* way to forget
+        // an id rather than an impossible one.
         let mut ix = FileIndex::new(prov_graph::MetaFormat::Yaml);
         let (restored, other) = (Id("aaa111a".into()), Id("bbb222b".into()));
 
         ix.register(&restored, Path::new("a.md"));
-        ix.unregister(&restored); // recycled
+        ix.unregister(&restored); // deleted
         ix.register(&restored, Path::new("a.md")); // restored — tombstone cleared
         ix.register(&other, Path::new("a.md")); // displaced again
 
@@ -1304,12 +1289,11 @@ Prose does not belong in a record store.
     ///
     /// > **`forward` and `reverse` are two views of one bijection.**
     ///
-    /// [`InMemoryIndex::register`] says as much in its own doc comment, and the
-    /// history is instructive — 11abd38 fixed a displacement that went unevicted
-    /// in one direction, leaving an id with a forward entry to a path it no
-    /// longer owned. That is a two-line slip in a four-line function, invisible
-    /// to any single example, and it is precisely what a sequence of colliding
-    /// registrations finds.
+    /// [`InMemoryIndex::register`] says as much in its own doc comment, and
+    /// breaking it takes little — a displacement left unevicted in one
+    /// direction leaves an id with a forward entry to a path it no longer owns.
+    /// That is a two-line slip in a four-line function, invisible to any single
+    /// example, and precisely what a sequence of colliding registrations finds.
     ///
     /// The generators use **three ids and three paths**. That is the whole
     /// design: a small universe makes collision and displacement the common
@@ -1434,9 +1418,8 @@ Prose does not belong in a record store.
             /// `is_known` is the predicate mint-by-rejection asks, so it must be
             /// monotonic: once true for an id, true forever.
             ///
-            /// Displacements included: this property found that an evicted id
-            /// was forgotten rather than tombstoned, and `FileIndex::register`
-            /// now retires what it displaces, so the law holds unscoped.
+            /// Displacements included: `FileIndex::register` retires what it
+            /// displaces rather than forgetting it, so the law holds unscoped.
             #[test]
             fn is_known_is_monotonic(ops in prop::collection::vec(op(), 1..12)) {
                 let mut ix = FileIndex::new(prov_graph::MetaFormat::Yaml);

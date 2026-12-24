@@ -159,11 +159,10 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     /// produce right now: every opaque file under it, sorted, hashed when
     /// `hash`.
     ///
-    /// Hashing **re-reads every file**, deliberately. The device-local fixity
-    /// cache could answer from a stat, and must not: a remembered digest may
-    /// decide what to do, never establish a fixity baseline, and these rows are
-    /// exactly that (DESIGN §, the fixity-cache rule). Bit-rot is by
-    /// construction the change a stat cannot see.
+    /// Hashing **re-reads every file**, deliberately. A digest remembered
+    /// against a stat may decide what to do, never establish a fixity baseline,
+    /// and these rows are exactly that. Bit-rot is by construction the change a
+    /// stat cannot see.
     pub async fn build_manifest(
         &self,
         manifest_doc: &Path,

@@ -295,7 +295,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         // promised not to (`attach --opaque`), whose links are an exhibit's and
         // not this workspace's. The bare `rename` carries the bytes; `text`
         // stays `None`. A prose body is loaded and its wikilinks
-        // re-relativized when the directory changes, as before.
+        // re-relativized when the directory changes.
         let (read, text) = if attachment {
             (None, None)
         } else {
@@ -773,9 +773,9 @@ mod tests {
     fn rename_retargets_every_inbound_reference_not_just_the_first() {
         // One document may reference the same target many times — a chapter of
         // scripture cites another chapter once per verse, each with its own
-        // `#verse` locator. Rewriting only the first left the rest pointing at
-        // the path the move had just emptied, so the move itself authored the
-        // broken links `check` then reported.
+        // `#verse` locator. Rewriting only the first would leave the rest
+        // pointing at the path the move just emptied, so the move itself would
+        // author the broken links `check` then reports.
         let dir = tempdir("rename-many-inbound");
         write(
             &dir,
@@ -847,9 +847,9 @@ mod tests {
 
     #[test]
     fn rename_rerelativizes_markdown_body_links_and_spares_external_and_code() {
-        // Stage 2: real markdown `[label](path)` links in body prose are now
-        // maintained on a move, just like wikilinks — while an external URL and a
-        // link that is actually code (inside a fence) are left untouched.
+        // Real markdown `[label](path)` links in body prose are maintained on a
+        // move, just like wikilinks — while an external URL and a link that is
+        // actually code (inside a fence) are left untouched.
         let dir = tempdir("md-body-rerel");
         write(
             &dir,
@@ -886,13 +886,14 @@ mod tests {
 
     #[test]
     fn rename_carries_body_images_across_directories() {
-        // docs/tasks/closed/rename-leaves-body-images-behind.md: the link on the first
-        // line moved and the two images below it did not, because twig parses
-        // `![…](…)` as an image rather than a link and the body scan asked only
-        // for links. Relative to the moved page they then named a directory
-        // that does not exist, and every reader that resolves media against
-        // the page's own directory showed a hole. All three now resolve, the
-        // `!` and the alt text — empty included — kept exactly as written.
+        // docs/tasks/closed/rename-leaves-body-images-behind.md: twig parses
+        // `![…](…)` as an image rather than a link, so a body scan that asks
+        // only for links would move the link on the first line and leave the
+        // two images below it behind. Relative to the moved page they would
+        // then name a directory that does not exist, and every reader that
+        // resolves media against the page's own directory would show a hole.
+        // All three resolve, the `!` and the alt text — empty included — kept
+        // exactly as written.
         let dir = tempdir("md-body-images");
         write(
             &dir,
@@ -938,12 +939,12 @@ mod tests {
     fn moving_a_sidecar_carries_every_reference_to_its_payload() {
         // docs/tasks/closed/a-directory-moves-one-document-at-a-time.md, the
         // one-page half: a sidecar renamed out of its page's `attachments/`
-        // took the payload with it and left the page's `![](…)` naming a file
-        // that had just left — an image is not an edge, so the census never
-        // saw the reference and `check` had nothing to say. A reference to
-        // the payload is now a reference to its sidecar for the purpose of a
-        // move, and the page — which names *both*, the sidecar in `contents`
-        // and the payload in its body — is rewritten once for the pair.
+        // takes the payload with it, and must not leave the page's `![](…)`
+        // naming a file that has just left — an image is not an edge, so
+        // `check` would have nothing to say. A reference to the payload is a
+        // reference to its sidecar for the purpose of a move, and the page —
+        // which names *both*, the sidecar in `contents` and the payload in its
+        // body — is rewritten once for the pair.
         let dir = tempdir("sidecar-move-carries-payload-refs");
         write(
             &dir,
@@ -1069,9 +1070,9 @@ mod tests {
     #[test]
     fn rename_carries_a_linked_picture_and_its_link_together() {
         // `[![alt](pic.jpg)](target)` is a link whose text is an image. Its
-        // first `]` is the image's, and reading the label as ending there
-        // rewrote the whole thing to `[![alt](pic.jpg)` — the outer link's
-        // target gone. Now both are carried: the picture inside, and the outer
+        // first `]` is the image's, and reading the label as ending there would
+        // rewrite the whole thing to `[![alt](pic.jpg)` — the outer link's
+        // target gone. Both are carried: the picture inside, and the outer
         // target when it is a path, while a URL is left as written.
         let dir = tempdir("md-linked-picture");
         write(
@@ -1179,8 +1180,8 @@ mod tests {
     fn rename_retargets_overlay_and_body_inbound_links_anywhere() {
         // A sibling — neither parent nor child of the moved doc — references it
         // two ways: an overlay `links` relation and a body wikilink. Both must
-        // follow the move; the census finds them where the old local spanning
-        // walk never would. Identity-free: pure Diaryx-style path links.
+        // follow the move; the census finds them where a local spanning walk
+        // never would. Identity-free: pure Diaryx-style path links.
         let dir = tempdir("inbound");
         write(&dir, "index.md", "---\ncontents:\n- a.md\n- b.md\n---\n");
         write(&dir, "a.md", "---\npart_of: index.md\n---\n");
@@ -1192,16 +1193,16 @@ mod tests {
 
         block_on(ws(&dir).rename(Path::new("a.md"), Path::new("sub/a.md"))).unwrap();
 
-        // Parent's spanning entry followed the move (as the old code did too).
+        // Parent's spanning entry followed the move.
         assert!(
             read(&dir, "index.md").contains("sub/a.md"),
             "parent retargeted"
         );
         let b = read(&dir, "b.md");
-        // Overlay `links` inbound from a sibling — newly maintained,
-        // root-absolute (the workspace default path style).
+        // Overlay `links` inbound from a sibling — root-absolute (the workspace
+        // default path style).
         assert!(b.contains("- /sub/a.md"), "overlay links retargeted: {b}");
-        // Body wikilink inbound from a sibling — newly maintained.
+        // Body wikilink inbound from a sibling.
         assert!(b.contains("[[/sub/a.md]]"), "body wikilink retargeted: {b}");
         // The moved doc's own inverse re-relativized from its new location.
         assert!(read(&dir, "sub/a.md").contains("part_of: /index.md"));
@@ -1267,10 +1268,11 @@ mod tests {
 
     #[test]
     fn moving_a_separated_node_refuses_to_overwrite_an_occupied_body_path() {
-        // `rename` guards its own destination but not its *body's*, and a rename
-        // that clobbers is the one thing a change set cannot undo: the overwritten
-        // bytes are gone before any rollback could copy them. So the guard has to
-        // be a refusal up front, alongside the check on the node's own path.
+        // Guarding the node's own destination does not guard its *body's*, and
+        // a rename that clobbers is the one thing a change set cannot undo: the
+        // overwritten bytes are gone before any rollback could copy them. So
+        // the guard has to be a refusal up front, alongside the check on the
+        // node's own path.
         let dir = tempdir("body-collision");
         write(
             &dir,
@@ -1307,10 +1309,7 @@ mod tests {
     fn moving_a_separated_node_onto_its_own_body_extension_is_refused() {
         // `notes.yaml` → `p.md` derives the body's new home as `p.md` too — the
         // node and its body cannot share one path, and `rename` overwrites, so
-        // whichever landed second would silently replace the first. Found by the
-        // sequence law in `mutate::properties` the moment the in-memory backend
-        // started mirroring `std::fs::rename`'s replace semantics; over a real
-        // disk it was always a silent clobber.
+        // whichever landed second would silently replace the first.
         let dir = tempdir("body-self-collision");
         write(
             &dir,
@@ -1666,9 +1665,9 @@ mod tests {
         // The `about` page's shape: reached by the root's `about` pointer, and
         // declaring no `part_of` of its own, so it sits in no spanning tree. The
         // inbound census walks `part_of` *up* from the renamed file, and a walk
-        // that cannot move used to answer "about.md" — a one-document workspace,
-        // in which the root's pointer is invisible and survives the rename naming
-        // a path that no longer exists.
+        // that cannot move must not answer "about.md" — a one-document
+        // workspace, in which the root's pointer is invisible and would survive
+        // the rename naming a path that no longer exists.
         let dir = tempdir("rename-parentless");
         write(
             &dir,

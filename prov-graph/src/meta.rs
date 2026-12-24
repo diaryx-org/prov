@@ -144,10 +144,9 @@ pub fn insert_path(map: &mut Mapping, path: &str, value: Value) {
 }
 
 /// Interpret a `fig::Value` as a list of link strings, mirroring
-/// [`Value::link_strings`] for callers that have migrated to reading
-/// `fig::Value` directly at the accessor boundary. A bare string yields one
-/// element, a sequence yields its string-shaped elements, anything else
-/// yields nothing.
+/// [`Value::link_strings`] for callers that read `fig::Value` directly at the
+/// accessor boundary. A bare string yields one element, a sequence yields its
+/// string-shaped elements, anything else yields nothing.
 pub fn link_strings(value: &fig::Value) -> Vec<String> {
     match value {
         fig::Value::Str(s) => vec![s.clone()],
@@ -198,8 +197,8 @@ pub fn parse_mapping(s: &str, format: MetaFormat) -> Result<Mapping> {
 /// Serialize a metadata mapping back to a string in `format` — the same format
 /// it was parsed from, so a `---figl` block is never rewritten as YAML.
 ///
-/// Forces block layout (one list item per line) rather than fig 2.0's default
-/// flow style for short sequences, matching the diffs humans expect from
+/// Forces block layout (one list item per line) rather than fig's default flow
+/// style for short sequences, matching the diffs humans expect from
 /// frontmatter.
 pub fn serialize_mapping(map: &Mapping, format: MetaFormat) -> Result<String> {
     let value = fig::Value::from(&Value::Mapping(map.clone()));

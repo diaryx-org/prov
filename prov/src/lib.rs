@@ -22,18 +22,9 @@
 //!   other relation may be many-to-many, so the tree is a backbone, never a
 //!   ceiling.
 //! - **Identity** is a strictly-additive layer ([`identity`], [`index`]). The
-//!   graph, traversal, and (eventually) mutation operate on *paths* and never
-//!   require an ID. Turn identity off and it compiles out; turn it on and IDs
-//!   are minted only when something durably refers to a document.
-//!
-//! ## Status
-//!
-//! Early extraction from `diaryx_core`. The pure layers — embedded-metadata
-//! parsing ([`meta`]), document splitting, and relation extraction — are real
-//! and tested. The filesystem-driven scan/traversal/mutation engine ports next;
-//! its seams ([`workspace::Workspace`], [`identity::IdentityPolicy`],
-//! [`index::IndexStore`]) are staked out here so nothing diaryx-specific leaks
-//! into the eventual public API.
+//!   graph, traversal, and mutation operate on *paths* and never require an ID.
+//!   Turn identity off and it compiles out; turn it on and IDs are minted only
+//!   when something durably refers to a document.
 
 pub mod about;
 pub mod album;
@@ -98,13 +89,11 @@ pub use prov_graph::{
     code_spans, embed_carrier, embed_style_of, escapes_root, format_link, is_opaque_payload,
     path_to_title, reachable_set, render_html, require_whole_file,
 };
-/// The read core's modules, re-exported at their original paths so `prov`'s
-/// public API is exactly what it was before the split.
+/// The read core's modules, re-exported at `prov`'s own paths.
 pub use prov_graph::{
     bulk, content, document, error, exec, graph, kind, link, memo, meta, peer, relation, title,
 };
-/// Metadata editing, at the path it had before the write surface moved out of
-/// the read core into `prov-store`.
+/// Metadata editing — `prov-store`'s, re-exported at `prov`'s own path.
 pub use prov_store::edit;
 pub use prov_store::{
     Capabilities, Durability, FileIndex, InMemoryFs, InMemoryIndex, IndexStore, Rebase, Storage,
@@ -134,11 +123,11 @@ pub mod index {
 }
 
 pub use about::AboutContext;
-/// Transaction primitives, retained at their original paths for compatibility.
+/// Transaction primitives, re-exported at `prov`'s own path.
 pub mod change {
     pub use fs_transaction::change::{ChangeSet, FileOp};
 }
-/// Journal recovery, retained at its original path for compatibility.
+/// Journal recovery, at `prov`'s own path.
 pub mod journal {
     use prov_graph::error::Result;
     use prov_store::fs::Storage;
@@ -156,10 +145,9 @@ pub mod journal {
     ///
     /// Named rather than [`Journal::default()`], for two reasons that point the
     /// same way. The name is part of prov's documented on-disk shape, so a user
-    /// who finds it in their workspace can look it up; and it predates the
-    /// extraction of `fs-transaction`, so a workspace that a crash
-    /// interrupted before an upgrade is carrying its journal under exactly this
-    /// name — and recovery has to still find it, or that change is stranded
+    /// who finds it in their workspace can look it up; and a workspace that a
+    /// crash interrupted before an upgrade carries its journal under exactly
+    /// this name — and recovery has to find it, or that change is stranded
     /// half-applied with no record of how to finish.
     ///
     /// Every prov apply and every prov recovery goes through this one value, so

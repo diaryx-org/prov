@@ -3,8 +3,8 @@
 //!
 //! A walk asks a path-keyed set or map once per link per document: the read
 //! memo, the queue, the reachable set's view. std's default, SipHash, is
-//! built to stand up to keys an attacker chose, and over ten thousand
-//! documents it was a twentieth of a `check`. foldhash is several times
+//! built to stand up to keys an attacker chose, which costs about a twentieth
+//! of a `check` over ten thousand documents. foldhash is several times
 //! faster on short keys and still seeded per process, so a workspace's file
 //! names cannot be chosen to make it slow on purpose.
 

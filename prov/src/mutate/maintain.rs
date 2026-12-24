@@ -188,8 +188,8 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// workspace's actual root ([`root_document`](Workspace::root_document)) and
     /// yields to it. The cost falls only on that case — a document *with* a parent
     /// climbs to a genuine root and never asks — and a directory with no
-    /// discoverable root (or an ambiguous one) keeps the old answer, since there
-    /// is nothing better to give.
+    /// discoverable root (or an ambiguous one) keeps the walk's answer, since
+    /// there is nothing better to give.
     pub(crate) async fn spanning_root(&self, from: &Path, inverse: &str) -> Result<PathBuf> {
         let mut current = from.to_path_buf();
         let mut seen = BTreeSet::new();
@@ -633,8 +633,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// Ownership is confirmed by resolving the candidate's actual `content`
     /// value, never inferred from a name, so this never refuses wrongly; a
     /// hand-edited `content` pointing across directories simply is not found,
-    /// and the verb behaves as it did before. `check` still reports the
-    /// resulting broken `content` link either way.
+    /// and the verb proceeds as though nothing owned the body. `check` still
+    /// reports the resulting broken `content` link either way.
     ///
     /// A neighbour that fails to load is skipped rather than fatal: the question
     /// is "does something depend on these bytes", and an unreadable document is
@@ -643,9 +643,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// ## Only the whole-file neighbours are opened
     ///
     /// The directory bound is not enough on its own. A vault keeps a month of
-    /// daily notes in one folder, so "one `read_dir`" was still nine document
-    /// reads to delete the tenth — and it was *most* of what an undiagnosed
-    /// delete cost (fifteen reads, nine of them here).
+    /// daily notes in one folder, so opening every neighbour would read them
+    /// all to delete one — *most* of what an undiagnosed delete costs.
     ///
     /// A node that owns a body is a **whole-file metadata document**, and that is
     /// not a guess about layout: [`separate`](Workspace::separate) mints the
@@ -654,7 +653,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// and [`combine`](Workspace::combine) refuses outright to take a node that
     /// is not one. So a neighbour whose *extension* cannot carry whole-file
     /// metadata cannot be anyone's owner, and [`whole_file_format`] settles that
-    /// from the path without opening the file. A folder of `.md` notes now costs
+    /// from the path without opening the file. A folder of `.md` notes costs
     /// the listing and nothing else.
     ///
     /// One shape is given up, and it is one prov cannot produce: frontmatter in a
@@ -699,20 +698,20 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     ///
     /// ## Cost, and why it is the caller's to spend
     ///
-    /// "Which documents link here?" has one honest answer in a workspace with no
-    /// backlink index, and it is a census of the whole reachable graph — every
-    /// document read, to keep the handful of entries that name `path`. On a
-    /// 2438-document archive that was the entire cost of a delete: 2383 document
-    /// reads to move one file to the bin, where the move itself reads six.
+    /// "Which documents link here?" has one honest answer in a workspace with
+    /// no stored backlink index, and it is a census of the whole reachable
+    /// graph — every document read, to keep the handful of entries that name
+    /// `path`. On an archive of thousands of documents that is nearly the
+    /// entire cost of a delete, whose own edits read a handful.
     ///
-    /// prov will not keep an index to make it cheap (DESIGN §8 — the census is
+    /// prov will not store an index to make it cheap (DESIGN §8 — the census is
     /// ground truth precisely because nothing stores a second copy of it to
     /// drift), and it will not silently stop answering. So the choice is the
     /// caller's, and [`Diagnosis::Skip`] is for the caller that already ignores
-    /// the answer — a GUI that deletes on a click and shows no diagnosis has
-    /// been paying a whole-workspace pass per click to build a `Vec` it drops.
-    /// Skipping costs nothing but the diagnosis: `check` reports exactly the
-    /// same dangling references whenever it is next run.
+    /// the answer — a GUI that deletes on a click and shows no diagnosis would
+    /// pay a whole-workspace pass per click to build a `Vec` it drops. Skipping
+    /// costs nothing but the diagnosis: `check` reports exactly the same
+    /// dangling references whenever it is next run.
     ///
     /// The root the census is anchored to is walked *here*, so `Skip` provably
     /// spends nothing — not the pass, and not the walk up to the document it
@@ -911,8 +910,8 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(!removed.contains("gone.md"), "{removed}");
-        // fig 7 lays the remaining key out as the item's first (`- title: Gone`)
-        // where fig 5 kept its indent; the fact is what has to stay.
+        // How fig lays the remaining key out (as the item's first, `- title:
+        // Gone`) is its own affair; the fact is what has to stay.
         let after = Document::parse("card.md", &removed).unwrap();
         assert_eq!(
             after

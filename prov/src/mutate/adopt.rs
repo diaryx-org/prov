@@ -24,7 +24,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// authoring **both** directions — the child's inverse link up and the
     /// parent's spanning entry down — without creating, moving, or rewriting the
     /// body of any file. The complement of [`create`](Self::create) for content
-    /// that predates the workspace (`docs/init-adoption.md`, Phase 1).
+    /// that predates the workspace (`docs/init-adoption.md`).
     ///
     /// Additive and idempotent: whichever direction already exists is left as-is,
     /// so re-running (or adopting a partially-linked file) is a no-op. Both files

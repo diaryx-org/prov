@@ -154,7 +154,7 @@ impl RelationSet {
     /// Mark the named relation as the **config pointer**: the root document links
     /// its workspace-config document through this relation — the same
     /// reachability move as the registry (§6), so workspace policy
-    /// (`link_format`, defaults, …) is a self-describing node discovered by
+    /// (`references`, defaults, …) is a self-describing node discovered by
     /// following links from the root, never an app-private sidecar. The config
     /// document is optional and lazily created; its absence means all defaults.
     pub fn config(mut self, name: impl Into<String>) -> Self {
@@ -178,10 +178,10 @@ impl RelationSet {
         self
     }
 
-    /// Mark the named relation as the **legacy recycle-bin pointer** — the
-    /// spelling [`deletions`](Self::deletions) replaced.
+    /// Mark the named relation as the **legacy recycle-bin pointer** — an
+    /// older spelling of [`deletions`](Self::deletions).
     ///
-    /// Kept only so a root written before the rename still resolves: the log is
+    /// Kept only so a root written with it still resolves: the log is
     /// read through this pointer when the document declares no `deletions`, and
     /// `check` reports the old spelling as a rename to make. Nothing writes it.
     /// A workspace that parked bytes under this pointer's `items/` keeps them
@@ -229,9 +229,9 @@ impl RelationSet {
     /// deletion log), `history` (the root's pointer to its history store), and
     /// `about` (the root's pointer to its generated `about.md`).
     ///
-    /// `recycle_bin` is here too, and is not one of those. It is the spelling
-    /// `deletions` replaced, kept readable so a root written before the rename
-    /// still resolves — see [`recycle`](Self::recycle).
+    /// `recycle_bin` is here too, and is not one of those. It is an older
+    /// spelling of `deletions`, kept readable so a root written with it still
+    /// resolves — see [`recycle`](Self::recycle).
     pub fn diaryx() -> Self {
         Self::new()
             .with(Relation::many("contents").inverse("part_of"))
@@ -312,8 +312,6 @@ impl RelationSet {
     /// default). Names in `styles` with no matching relation are ignored. This is
     /// how a workspace's vocabulary picks up the `relations` block of its config
     /// document (see `prov`'s `WorkspaceConfig::resolved_relation_styles`).
-    ///
-    /// `prov`'s `WorkspaceConfig::resolved_relation_styles`: `prov`'s `WorkspaceConfig::resolved_relation_styles`
     pub fn with_styles(
         mut self,
         styles: &std::collections::BTreeMap<String, ReferenceStyle>,
@@ -347,8 +345,9 @@ impl RelationSet {
     }
 
     /// The name of the **legacy** recycle-bin-pointer relation, if one is
-    /// configured — the spelling [`deletions_relation`](Self::deletions_relation)
-    /// replaced, resolved only when a root declares no `deletions` pointer.
+    /// configured — an older spelling of
+    /// [`deletions_relation`](Self::deletions_relation), resolved only when a
+    /// root declares no `deletions` pointer.
     pub fn recycle_relation(&self) -> Option<&str> {
         self.recycle.as_deref()
     }
@@ -459,8 +458,8 @@ mod tests {
         assert_eq!(set.deletions_relation(), Some("deletions"));
         assert_eq!(set.history_relation(), Some("history"));
         assert_eq!(set.about_relation(), Some("about"));
-        // The spelling `deletions` replaced, still resolvable so a root written
-        // before the rename keeps working.
+        // An older spelling of `deletions`, still resolvable so a root written
+        // with it keeps working.
         assert_eq!(set.recycle_relation(), Some("recycle_bin"));
         // Each is a single-valued pointer relation in the vocabulary.
         assert!(set.relations().iter().any(|r| r.name == "config"));

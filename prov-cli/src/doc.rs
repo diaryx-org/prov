@@ -20,8 +20,8 @@ use crate::session::{Session, load, machinery, updated_stamp, workspace_around, 
 use crate::term::edit_file;
 use crate::{AnyError, CmdResult};
 
-/// The relation vocabulary. For now the diaryx preset; configurable vocabularies
-/// (and a `--relations` flag) come later.
+/// The relation vocabulary: the diaryx preset, whatever the workspace around
+/// the file declares.
 fn relation_set() -> RelationSet {
     RelationSet::diaryx()
 }
@@ -192,8 +192,8 @@ pub(crate) fn cmd_unset(file: &Path, key: &str) -> CmdResult {
 /// closes a task with `set status done` is an edit, and a `check` that later
 /// asks when the document last changed should get the answer. Outside one
 /// (a file in a tarball, a stray document, a workspace that cannot be opened)
-/// the command stays what it was — a text rewrite and nothing else — so a
-/// script reading and writing loose files keeps working.
+/// the command is a text rewrite and nothing else, so a script reading and
+/// writing loose files keeps working.
 ///
 /// The one field the stamp defers to is its own: `set <file> updated <at>`
 /// is the user naming the instant, and restamping it with now would make the
@@ -282,10 +282,10 @@ pub(crate) fn cmd_edit(file: &Path) -> CmdResult {
     }
 
     // The bookkeeping a real edit implies, in one crash-safe write: restamp the
-    // body checksum (under `full`), and stamp the `updated` field (when
-    // configured) with the current time — RFC 3339 UTC, the machine-standard
-    // value the library reads back (DESIGN §2). Both self-gate, so this is a
-    // no-op when neither is enabled.
+    // content checksum (where fixity covers the document), and stamp the
+    // `updated` field (when configured) with the current time — RFC 3339 UTC,
+    // the machine-standard value the library reads back (DESIGN §2). Both
+    // self-gate, so this is a no-op when neither is enabled.
     let now = clock::now();
     let machinery = machinery(&session.ctx, &session.ws)?;
     let updated = updated_stamp(&session.ctx, &machinery, &rel, &now);

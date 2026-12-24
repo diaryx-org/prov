@@ -155,8 +155,8 @@ impl OpenClosed {
 /// A field declaration — an entry in the `fields` block. It promotes a
 /// frontmatter field (`tags`, `audience`, `created`) that prov would otherwise
 /// merely carry (DESIGN §2, tier 3) into something prov and its frontends know
-/// the shape of. Two independent things can be declared, and a field needs at
-/// least one of them to be worth an entry:
+/// the shape of. Two independent things can be declared about its values, and a
+/// field needs one of them, a starting value or a stamp to be worth an entry:
 ///
 /// - **A type** ([`ty`](Self::ty)) — what the value *is*. Pure data shape,
 ///   decidable from the value alone, so it is spelled in `fig-schema`'s
@@ -356,11 +356,11 @@ pub fn field_type_as_config_str(ty: FieldType) -> Option<&'static str> {
 /// its *structure* — the links are in the documents, visibly — but not its
 /// *conventions*: what the links mean, how they are spelled, which files are in
 /// the tree and which are not. Those live in the config, which is machine-facing
-/// and assumes the reader already knows what its keys mean. So a person who
-/// opens the directory with no prior knowledge cannot today learn to read it
-/// *from* the directory; they must obtain `docs/spec.md`, which is a dependency
-/// on an institution surviving — exactly the dependency the project refuses
-/// everywhere else.
+/// and assumes the reader already knows what its keys mean. So without the page
+/// a person who opens the directory with no prior knowledge cannot learn to
+/// read it *from* the directory; they must obtain `docs/spec.md`, which is a
+/// dependency on an institution surviving — exactly the dependency the project
+/// refuses everywhere else.
 ///
 /// The page is **not** a vendored copy of the spec. It is the spec *specialized*
 /// against this configuration: every rule resolved to a concrete fact, every
@@ -422,7 +422,7 @@ impl About {
 ///
 /// A document that records a `content_hash` — an attachment sidecar, a
 /// separated node, a manifest node — is bound to that digest under either
-/// value, as it always was.
+/// value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ConfirmationBinding {
     /// Measured against the `updated` stamp, and against the recorded
@@ -504,7 +504,7 @@ pub struct WorkspaceConfig {
     /// The default reference **notation** (`markdown` / `wikilink` / `bare`).
     /// Overridden per relation by [`Relation::style`](prov_graph::relation::Relation::style).
     pub notation: Notation,
-    /// The default **path resolution** for path targets (`root` / `relative` /
+    /// The default **path resolution** for path targets (`root` / `relative`).
     /// Ignored for id/alias targets.
     pub path_style: PathStyle,
     /// The default reference **addressing** (`path` / `id` / `alias`).
@@ -551,10 +551,10 @@ pub struct WorkspaceConfig {
     /// than each app namespacing its own block and agreeing by convention.
     /// Executing one is `prov-views`.
     pub views: Vec<ViewSpec>,
-    /// Where new records are filed, in declaration order — the half of the old
-    /// `views.<name>.nest` that writes, now a declaration of its own so a view
-    /// can be a query. Like a view, carried here so every tool reads the same
-    /// entries; acting on one is a frontend's, through `plan_route`.
+    /// Where new records are filed, in declaration order — a declaration of its
+    /// own, apart from `views`, so a view can be a query. Like a view, carried
+    /// here so every tool reads the same entries; acting on one is a
+    /// frontend's, through `prov`'s `Workspace::file`.
     pub filing: Vec<FilingSpec>,
     /// The exports the workspace declares, in declaration order — the named,
     /// closed-by-default sets that may *leave* it, each bounded by a gate and
@@ -573,8 +573,7 @@ pub struct WorkspaceConfig {
     /// The metadata format new documents get when they inherit no parent block
     /// — a *default* for authoring, never a workspace constraint (§7).
     pub default_embed_format: prov_graph::MetaFormat,
-    /// How that metadata is *embedded* — delimiters, a fenced code block, an
-    /// HTML island, or a separate sidecar. Together with `default_embed_format`
+    /// How that metadata is *embedded* — frontmatter, or a separate sidecar. Together with `default_embed_format`
     /// it selects the carrier a fresh root/document is authored in; recorded so
     /// the workspace is self-describing about its embedding convention. Like
     /// `default_embed_format`, an authoring default rather than a constraint:
@@ -594,8 +593,7 @@ pub struct WorkspaceConfig {
     /// `restore` repairs the graph from once the bytes are back. Off is for a
     /// workspace that wants a deletion to leave no trace at all.
     ///
-    /// Spelled `recycle_bin` before the log replaced the bin; that spelling is
-    /// still read.
+    /// The legacy spelling `recycle_bin` is still read.
     pub record_deletions: bool,
     /// Whether content checksums (fixity) are recorded — on by default. What a
     /// checksum covers is not configured: it follows the document's shape, and
@@ -674,11 +672,22 @@ pub struct WorkspaceConfig {
 
 /// Whether `name` is a usable workspace self-name.
 ///
-/// Re-exported at the path it has always had, but *defined* beside the grammar
-/// it is a constraint on: every clause of it is dictated by how an
-/// `id:<workspace>/<id>` target parses, which is `prov-graph`'s business, not
-/// policy this crate gets a say in.
+/// Re-exported here, but *defined* beside the grammar it is a constraint on:
+/// every clause of it is dictated by how an `id:<workspace>/<id>` target
+/// parses, which is `prov-graph`'s business, not policy this crate gets a say
+/// in.
 pub use prov_graph::link::is_valid_workspace_id;
+
+/// Whether `name` can be a [`root`](WorkspaceConfig::root): a bare file name in
+/// the node's own directory.
+///
+/// Rejects anything with a separator, the relative segments, and the empty
+/// string. Deliberately says nothing about the extension — which formats can be
+/// a root document is rule 1's business and varies with the build's features,
+/// while the *shape* of the value is fixed.
+pub fn is_valid_root_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/') && !name.contains('\\') && name != "." && name != ".."
+}
 
 /// Whether `path` is a usable [`out_of_scope`](WorkspaceConfig::out_of_scope)
 /// entry: a directory named relative to the workspace root.
@@ -691,17 +700,6 @@ pub use prov_graph::link::is_valid_workspace_id;
 /// so a path would fail to match itself. A trailing slash is *accepted* and
 /// carries no meaning — every entry is a directory already — but it is not
 /// normalized away here, so [`WorkspaceConfig::apply`] trims it.
-/// Whether `name` can be a [`root`](WorkspaceConfig::root): a bare file name in
-/// the node's own directory.
-///
-/// Rejects anything with a separator, the relative segments, and the empty
-/// string. Deliberately says nothing about the extension — which formats can be
-/// a root document is rule 1's business and varies with the build's features,
-/// while the *shape* of the value is fixed.
-pub fn is_valid_root_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains('/') && !name.contains('\\') && name != "." && name != ".."
-}
-
 pub fn is_valid_scope_path(path: &str) -> bool {
     let path = path.strip_suffix('/').unwrap_or(path);
     !path.is_empty()
@@ -817,36 +815,6 @@ impl WorkspaceConfig {
             .collect()
     }
 
-    /// Build this workspace's relation vocabulary — the self-describing path
-    /// (DESIGN §1, the `prov/1` spec). The diaryx preset
-    /// ([`RelationSet::diaryx`](prov_graph::relation::RelationSet::diaryx)) is always
-    /// the **base**, and [`relation_defs`](Self::relation_defs) is an **overlay**
-    /// on it: a declared name the preset lacks is added, a name it has is
-    /// redefined, and an [`off`](RelationDef::off) entry retracts one.
-    /// Declaring nothing therefore leaves the preset unchanged (graceful
-    /// degradation, so a minimal vault spells out nothing), and adding one pair
-    /// costs one pair rather than a restatement of the other four. Wholesale
-    /// replacement is still expressible — declare your vocabulary and turn off
-    /// the preset relations you do not use.
-    ///
-    /// The overlay is **per field**, matching how [`apply`](Self::apply) already
-    /// layers a def across the two config surfaces: what a redefinition leaves
-    /// unsaid, the preset's own definition answers, so glossing `contents` with
-    /// a `means:` alone does not silently strip its inverse or reset its
-    /// cardinality. Only a name the preset lacks falls back to the bare defaults
-    /// (`many`, no inverse) — there is nothing else to inherit from. A preset
-    /// relation with *no* inverse is therefore not writable under its preset
-    /// name; a vocabulary that wants one names it itself and turns the preset
-    /// relation off.
-    ///
-    /// The five structural **pointer marks** are unconditional, because they are
-    /// how a reader finds the workspace's own machinery (§6) rather than
-    /// vocabulary the workspace gets a say in: `off` on one of those names takes
-    /// it out of the relation list, but prov still reads the root's key by that
-    /// name to reach the registry, config, bin, history or about page.
-    ///
-    /// An explicit `spanning` always wins; per-relation reference styles are
-    /// overlaid last.
     /// The declaration of `name` that governs the whole workspace — the one
     /// without an [`under`](FieldSpec::under) — if there is one. What a
     /// reader with no document in hand can know about a field; which
@@ -934,6 +902,36 @@ impl WorkspaceConfig {
             .collect()
     }
 
+    /// Build this workspace's relation vocabulary — the self-describing path
+    /// (DESIGN §1, the `prov/1` spec). The diaryx preset
+    /// ([`RelationSet::diaryx`](prov_graph::relation::RelationSet::diaryx)) is always
+    /// the **base**, and [`relation_defs`](Self::relation_defs) is an **overlay**
+    /// on it: a declared name the preset lacks is added, a name it has is
+    /// redefined, and an [`off`](RelationDef::off) entry retracts one.
+    /// Declaring nothing therefore leaves the preset unchanged (graceful
+    /// degradation, so a minimal vault spells out nothing), and adding one pair
+    /// costs one pair rather than a restatement of the other four. Wholesale
+    /// replacement is still expressible — declare your vocabulary and turn off
+    /// the preset relations you do not use.
+    ///
+    /// The overlay is **per field**, matching how [`apply`](Self::apply) already
+    /// layers a def across the two config surfaces: what a redefinition leaves
+    /// unsaid, the preset's own definition answers, so glossing `contents` with
+    /// a `means:` alone does not silently strip its inverse or reset its
+    /// cardinality. Only a name the preset lacks falls back to the bare defaults
+    /// (`many`, no inverse) — there is nothing else to inherit from. A preset
+    /// relation with *no* inverse is therefore not writable under its preset
+    /// name; a vocabulary that wants one names it itself and turns the preset
+    /// relation off.
+    ///
+    /// The five structural **pointer marks** are unconditional, because they are
+    /// how a reader finds the workspace's own machinery (§6) rather than
+    /// vocabulary the workspace gets a say in: `off` on one of those names takes
+    /// it out of the relation list, but prov still reads the root's key by that
+    /// name to reach the registry, config, deletion log, history or about page.
+    ///
+    /// An explicit `spanning` always wins; per-relation reference styles are
+    /// overlaid last.
     pub fn relation_set(&self) -> RelationSet {
         let preset = RelationSet::diaryx();
         let mut set = preset.clone();
@@ -976,11 +974,9 @@ impl WorkspaceConfig {
     /// default, or a single relation's override — e.g. `part_of: id` in a split)
     /// registers a link's target when a `link` fires.
     ///
-    /// This is the single home for a judgment the CLI previously recomputed at
-    /// every mutation command (`new`, `attach`, `mv --in`, `reparent`,
-    /// `duplicate`, `init`'s adoption pass), each an identical copy of the same
-    /// three-line `link_registers && fires_on(Link) || fires_on(Create)` — the
-    /// kind of duplicated policy that drifts silently. It lives here because every
+    /// This is the single home for a judgment every mutation command needs
+    /// (`new`, `attach`, `mv --in`, `reparent`, `duplicate`, `init`'s adoption
+    /// pass); a copy at each would drift silently. It lives here because every
     /// term it needs is a fact about the config.
     pub fn mints_on_mutation(&self) -> bool {
         let link_registers = self.reference_style().registers()
@@ -1149,8 +1145,8 @@ impl WorkspaceConfig {
             }
         }
         // Field declarations: `fields: { <field>: <decl> | [<decl>, …] }`,
-        // each `<decl>` a mapping of `{ type, values, vocabulary,
-        // default, under }`. A bare mapping is one declaration for the whole
+        // each `<decl>` a mapping of `{ type, values, vocabulary, default,
+        // under, stamp }`. A bare mapping is one declaration for the whole
         // workspace; a sequence is several, each scoped by `under`.
         if let Some(fields) = meta.get("fields").and_then(Value::as_mapping) {
             for (name, value) in fields {
@@ -1177,11 +1173,11 @@ impl WorkspaceConfig {
                         .and_then(Value::as_str)
                         .and_then(Stamp::from_config_str);
                     // An entry that declares neither a type, nor a vocabulary,
-                    // nor a starting value says nothing about the field that
-                    // prov or a frontend could act on; recording it would only
-                    // claim the field is described when it isn't — a scope
-                    // alone governs nothing. (`diagnose` reports the malformed
-                    // spelling that most often causes this.)
+                    // nor a starting value, nor a stamp says nothing about the
+                    // field that prov or a frontend could act on; recording it
+                    // would only claim the field is described when it isn't — a
+                    // scope alone governs nothing. (`diagnose` reports the
+                    // malformed spelling that most often causes this.)
                     if ty.is_none() && vocabulary.is_none() && default.is_none() && stamp.is_none()
                     {
                         continue;
@@ -1287,9 +1283,9 @@ impl WorkspaceConfig {
         {
             self.fixity = v;
         }
-        // `recycle_bin` is the spelling this axis had when a delete parked bytes
-        // in a bin. Read first so the new name overrides it in a document that
-        // somehow carries both, rather than depending on key order.
+        // `recycle_bin` is the legacy spelling of this axis. Read first so
+        // `record_deletions` overrides it in a document that somehow carries
+        // both, rather than depending on key order.
         if let Some(v) = meta.get("recycle_bin").and_then(Value::as_bool) {
             self.record_deletions = v;
         }
@@ -1581,7 +1577,8 @@ pub struct ConfigIssue {
     pub kind: ConfigIssueKind,
 }
 
-/// The two ways a config key goes unread. See [`ConfigIssue`].
+/// The ways a config key goes unread or cannot be acted on. See
+/// [`ConfigIssue`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigIssueKind {
     /// `key` is not a recognized axis but closely resembles `suggestion` — almost
@@ -1722,8 +1719,8 @@ const TOP_KEYS: &[&str] = &[
     "identity",
     "fixity",
     "record_deletions",
-    // The spelling `record_deletions` replaced. Listed so a config written
-    // before the rename is read rather than reported as an unknown key.
+    // The legacy spelling of `record_deletions`. Listed so a config that uses
+    // it is read rather than reported as an unknown key.
     "recycle_bin",
     "about",
     "confirmations",
@@ -1736,7 +1733,7 @@ const METADATA_KEYS: &[&str] = &["format", "embed"];
 /// `relations.<name>` entry.
 const REFERENCE_KEYS: &[&str] = &["notation", "path_style", "target", "label"];
 /// The structural definition keys valid only in a `relations.<name>` entry
-/// (`means` is free-form and never near-miss-matched, like `updated`).
+/// (`means` is free-form and never near-miss-matched).
 const RELATION_DEF_KEYS: &[&str] = &["cardinality", "inverse", "means"];
 /// Keys inside each `fields.<name>` entry.
 const FIELD_KEYS: &[&str] = &["type", "values", "vocabulary", "default", "under", "stamp"];
@@ -2101,8 +2098,8 @@ fn diagnose_relations(issues: &mut Vec<ConfigIssue>, value: &Value) {
 ///
 /// An entry has one other legal shape: the scalar `off`, retracting the name
 /// from the vocabulary. Any *other* scalar is reported here rather than by
-/// [`block_shape_issue`], because the accepted shapes are no longer just
-/// "a mapping" and a reader told only that would not find `off`.
+/// [`block_shape_issue`], because the accepted shapes are not just "a mapping"
+/// and a reader told only that would not find `off`.
 fn diagnose_relation_entry(issues: &mut Vec<ConfigIssue>, name: &str, value: &Value) {
     let prefix = format!("relations.{name}");
     let Some(map) = value.as_mapping() else {
@@ -2173,8 +2170,8 @@ fn diagnose_relation_entry(issues: &mut Vec<ConfigIssue>, name: &str, value: &Va
 }
 
 /// Diagnose the `fields:` block — a mapping of frontmatter field name to a field
-/// declaration (`type` / `values` / `vocabulary` / `default` /
-/// `under`), or to a sequence of them, each scoped by `under`.
+/// declaration (`type` / `values` / `vocabulary` / `default` / `under` /
+/// `stamp`), or to a sequence of them, each scoped by `under`.
 fn diagnose_fields(issues: &mut Vec<ConfigIssue>, value: &Value) {
     let Some(map) = value.as_mapping() else {
         return block_shape_issue(issues, "fields", value);
@@ -2817,9 +2814,9 @@ mod tests {
         assert_eq!(default_set.registry_relation(), Some("registry"));
 
         // The scenario extension is *for*: one new pair, nothing else said. The
-        // eight content relations and the spine must survive it — under the old
-        // replace semantics this collapsed the vocabulary to `front_page`/
-        // `fronts` and left the workspace with no tree.
+        // eight content relations and the spine must survive it — replacing the
+        // preset instead would collapse the vocabulary to `front_page`/`fronts`
+        // and leave the workspace with no tree.
         let config = WorkspaceConfig {
             relation_defs: BTreeMap::from([
                 ("front_page".to_string(), rel(Cardinality::One, "fronts")),
@@ -2940,8 +2937,8 @@ mod tests {
 
     #[test]
     fn wholesale_replacement_is_declaring_a_vocabulary_and_turning_the_preset_off() {
-        // The old all-or-nothing shape, still expressible — but now spelled out,
-        // so nobody arrives at it by declaring one relation and losing eight.
+        // The all-or-nothing shape is expressible, but only spelled out, so
+        // nobody arrives at it by declaring one relation and losing eight.
         let mut defs = BTreeMap::from([
             ("part".to_string(), rel(Cardinality::Many, "whole")),
             ("whole".to_string(), rel(Cardinality::One, "part")),
@@ -3265,15 +3262,15 @@ mod tests {
         // opposite directions: the workspace must keep *loading* (an archive
         // that will not open because a setting was withdrawn is worse than the
         // setting), and it must not quietly keep resolving links the way the
-        // broken style did.
+        // retired style does.
         //
-        // Falling back to `root` is what squares them. `canonical` emitted a
+        // Falling back to `root` is what squares them. `canonical` spells a
         // bare workspace-relative path that `resolve` reads directory-relative,
-        // so it only ever resolved correctly from the workspace root; `root`
-        // emits the same path with the leading slash that makes that reading
+        // so it only resolves correctly from the workspace root; `root` emits
+        // the same path with the leading slash that makes that reading
         // explicit, and resolves correctly from anywhere. `check` says so, and
-        // `prov convert <root> link_format markdown_root -r` rewrites the
-        // documents to match.
+        // `prov convert <root> path_style root -r` rewrites the documents to
+        // match.
         let mut cfg = WorkspaceConfig::default();
         let mut refs = Mapping::new();
         refs.insert("path_style".into(), Value::String("canonical".into()));
@@ -3323,10 +3320,10 @@ mod tests {
         assert_eq!(config.content_format, ContentFormat::Djot);
     }
 
-    /// The axis was spelled `recycle_bin` when a delete parked bytes in a bin.
-    /// A config written then still means what it said — "record what a delete
-    /// destroyed" — so it is read, not reported as an unknown key, and the
-    /// current spelling wins if a document somehow carries both.
+    /// The legacy spelling of the axis, `recycle_bin`, means the same thing —
+    /// "record what a delete destroyed" — so it is read, not reported as an
+    /// unknown key, and the current spelling wins if a document somehow carries
+    /// both.
     #[test]
     fn the_old_spelling_of_the_deletion_axis_is_still_read() {
         let mut cfg = WorkspaceConfig::default();
@@ -3517,9 +3514,9 @@ mod tests {
 
     #[test]
     fn the_retired_fixity_tier_is_reported_and_the_retired_default_is_read() {
-        // `all` asked for body checksums. Nothing writes those now, so a
-        // workspace that asked is told rather than quietly given something
-        // narrower — it lands as an invalid value listing what remains.
+        // `all` asks for body checksums. Nothing writes those, so a workspace
+        // that asks is told rather than quietly given something narrower — it
+        // lands as an invalid value listing what remains.
         let issues = diagnose(&config_doc(&[("fixity", "all")]));
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert!(
@@ -3527,8 +3524,8 @@ mod tests {
                 if value == "all" && expected.contains(&"on".to_string())),
             "{issues:?}"
         );
-        // `attachments` named a subset of what `on` covers, so it stays silent
-        // and keeps working — every `prov.yaml` written before this says it.
+        // `attachments` names a subset of what `on` covers, so it stays silent
+        // and keeps working — older `prov.yaml`s say it.
         assert!(diagnose(&config_doc(&[("fixity", "attachments")])).is_empty());
         let mut config = WorkspaceConfig::default();
         config.apply(&config_doc(&[("fixity", "attachments")]));
@@ -3720,8 +3717,8 @@ mod tests {
         );
     }
 
-    /// A field declaration used to require a vocabulary to exist at all. A type
-    /// is the other, independent half: `created` is a date that nothing controls.
+    /// A field declaration does not need a vocabulary. A type is the other,
+    /// independent half: `created` is a date that nothing controls.
     #[test]
     fn a_field_may_declare_a_type_without_a_vocabulary() {
         let mut created = Mapping::new();

@@ -329,8 +329,8 @@ pub enum Finding {
     /// is usually the right home, but a workspace whose root has no children yet
     /// declares no spanning relation and so answers no structural test for being
     /// one. Only the pass that walked the tree knows which document it walked
-    /// *from*, so it records it — leaving the root always offered as the home of
-    /// last resort, which is what the CLI used to hardcode as the only one.
+    /// *from*, so it records it — leaving the root always offered as the home
+    /// of last resort.
     Orphan { doc: PathBuf, root: PathBuf },
     /// A document nothing reaches that *names its own parent* — its inverse
     /// (`part_of`) points at a document the workspace does reach, and that
@@ -403,10 +403,10 @@ pub enum Finding {
     ///
     /// The checksums themselves are still verified: `check` honors any hash on
     /// record regardless of the setting, so a flipped bit in one of these bodies
-    /// is still a [`FixityMismatch`](Finding::FixityMismatch). What has gone is
-    /// their *upkeep* — no write verb restamps one any more, so the next ordinary
-    /// edit will drift the hash and leave a mismatch that only `check --fix` can
-    /// settle, once per edit, forever.
+    /// is still a [`FixityMismatch`](Finding::FixityMismatch). What they lack
+    /// is *upkeep* — no write verb restamps one, so the next ordinary edit will
+    /// drift the hash and leave a mismatch that only `check --fix` can settle,
+    /// once per edit, forever.
     ///
     /// **Diagnosis only.** Two answers are defensible and they are not prov's to
     /// pick between: unset the field, which is the coverage this build stands
@@ -421,9 +421,10 @@ pub enum Finding {
     /// silently ignores — a misspelled key that resembles a real axis, or a
     /// recognized axis with a value prov does not understand. In both cases
     /// `apply` keeps the default, so the policy the author wrote never takes
-    /// effect; this makes that visible instead of leaving it to be discovered by
-    /// surprise. Diagnosis only — the fix (correct the spelling/value) is the
-    /// author's, not a mechanical rewrite.
+    /// effect; this makes that visible instead of leaving it to be discovered
+    /// by surprise. A misspelled key or value is offered the spellings prov
+    /// reads, never applied unattended; a retired form is rewritten exactly,
+    /// and may be unattended; the other kinds are diagnosis only.
     ///
     /// [`WorkspaceConfig::apply`]: crate::config::WorkspaceConfig::apply
     ConfigIssue {
@@ -507,7 +508,9 @@ pub enum Finding {
     /// A **closed** controlled field (`field`) carries a `value` that is not a
     /// known term in its vocabulary — the consistency guarantee closed vocabularies
     /// exist for (a mistyped diaryx `audience` is a disclosure bug). `retired` is
-    /// true when the value *was* a term but has been retired. Diagnosis only.
+    /// true when the value *was* a term but has been retired. Offered the near
+    /// spellings and, for a flat vocabulary and a value that is not retired,
+    /// admission as a term; the choice is the author's.
     UnknownTerm {
         doc: PathBuf,
         field: String,
@@ -551,15 +554,15 @@ pub enum Finding {
         value: String,
         why: String,
     },
-    /// The root reaches its deletion log through `recycle_bin`, the pointer
-    /// relation `deletions` replaced. `root` is the document declaring it,
-    /// `relation` the old spelling, and `log` what it points at.
+    /// The root reaches its deletion log through `recycle_bin`, the legacy
+    /// spelling of `deletions`. `root` is the document declaring it, `relation`
+    /// the old spelling, and `log` what it points at.
     ///
     /// Nothing is broken: the old spelling still resolves, and every verb reads
     /// the log through it. What the workspace has is a key whose name outlived
-    /// its meaning — there is no bin, because prov no longer keeps the bytes of
-    /// a deleted document — and a `recyclebin/items/` that is still parked out
-    /// of every walk on the strength of that name.
+    /// its meaning — there is no bin, because prov does not keep the bytes of a
+    /// deleted document — and a `recyclebin/items/` that is still parked out of
+    /// every walk on the strength of that name.
     ///
     /// **Diagnosis only,** and deliberately: renaming the key is one edit, but
     /// the parked bytes under the old store are the last copy of whatever was
@@ -885,8 +888,8 @@ impl Finding {
             | Finding::ReadsCycle { .. }
             // The old spelling still resolves and every verb reads through it.
             | Finding::LegacyDeletionsPointer { .. }
-            // The hashes are still verified; what has gone is their upkeep, and
-            // what to do about it is a decision, not a repair.
+            // The hashes are still verified; what they lack is upkeep, and what
+            // to do about it is a decision, not a repair.
             | Finding::LegacyBodyHash { .. }
             // An edit after a review is the ordinary course of events; the
             // document is unconfirmed again, and says so.
@@ -1554,10 +1557,10 @@ impl fmt::Display for Finding {
 ///
 /// The reason this exists rather than a bare post-operation list: the operations
 /// that most need to report their effect on integrity are the ones you run
-/// *because something is already wrong* — an autofix sweep, a restore from a
-/// captured event. A list of findings afterwards cannot distinguish the damage
-/// the operation repaired from the damage it caused from the damage it merely
-/// inherited, and those three call for entirely different responses. Only
+/// *because something is already wrong* — an autofix sweep, a restore. A list
+/// of findings afterwards cannot distinguish the damage the operation repaired
+/// from the damage it caused from the damage it merely inherited, and those
+/// three call for entirely different responses. Only
 /// [`introduced`](CheckDiff::introduced) is a reason to stop; only
 /// [`fixed`](CheckDiff::fixed) is a reason to celebrate;
 /// [`pre_existing`](CheckDiff::pre_existing) is a count, not a reprint.
@@ -1655,12 +1658,12 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// that fails to resolve becomes a finding, joined with the structural
     /// findings (unreadable document, duplicate containment, missing inverse)
     /// the walk raises from traversal state.
-    /// Ten passes follow, most of them over the same documents: the walk loads
+    /// Many passes follow, most of them over the same documents: the walk loads
     /// every reachable document to build the census, and the fixity, orphan,
     /// vocabulary and label passes each go back for their own reasons. A
-    /// [`read_scope`](Self::read_scope) makes that composition cost one read per
-    /// document instead of one per pass — and ends here, so nothing survives
-    /// into whatever the caller does next.
+    /// [`read_scope`](Self::read_scope) makes that composition cost one read
+    /// per document instead of one per pass — and ends here, so nothing
+    /// survives into whatever the caller does next.
     pub async fn check(&self, start: impl AsRef<Path>) -> Result<Vec<Finding>> {
         let _scope = self.read_scope();
         let start = start.as_ref();
@@ -2172,11 +2175,11 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// place of a vocabulary. A value that is neither a calendar date, an
     /// instant, nor EDTF is a [`Finding::MalformedDate`].
     ///
-    /// `date` is the one declared type `check` holds a value to. The others
-    /// are carried uninterpreted, as they always were: a `datetime` is what
-    /// a machine stamps and a `str` is anything, but a `date` is what an
-    /// archive files by, and a date view leaves a value it cannot read
-    /// silently ungrouped — which is the failure this exists to name.
+    /// `date` is the one declared type `check` holds a value to. The others are
+    /// carried uninterpreted: a `datetime` is what a machine stamps and a `str`
+    /// is anything, but a `date` is what an archive files by, and a date view
+    /// leaves a value it cannot read silently ungrouped — which is the failure
+    /// this exists to name.
     async fn date_findings(
         &self,
         start: &Path,
@@ -2364,30 +2367,6 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         Ok(findings)
     }
 
-    /// Verify every recorded content checksum reachable from `start` — one
-    /// [`Finding::FixityMismatch`] per document whose bytes no longer hash to what
-    /// it recorded. This is the bit-rot pass, the integrity question link
-    /// validation cannot answer: *are the bytes still the bytes?*
-    ///
-    /// It honors whatever hash is on record, independent of the workspace's
-    /// fixity *setting* — the setting governs what is written, never what is
-    /// checked, so a hash present on disk is always verified. A document with no
-    /// recorded hash is skipped (a document predating fixity is not "corrupt"),
-    /// and a digest prov does not recognize (a future algorithm) is left
-    /// unverified rather than flagged. The reachable set is exactly the one
-    /// [`orphans`](Self::orphans) uses.
-    ///
-    /// The bytes a document's hash covers depend on its shape: a document that
-    /// points `content` at a sibling (an attachment payload, or a separated prose
-    /// body) hashes *that file*; a combined document hashes its own body.
-    ///
-    /// A **shadowed** payload (`attach --opaque`) is excluded from the loop below
-    /// via [`reachable_documents`](Self::reachable_documents) — it is never
-    /// parsed for a `content_hash` of its *own*, because that field, if present,
-    /// belongs to the exhibit, not this workspace. Its actual fixity is still
-    /// checked: the sidecar beside it is an ordinary (unshadowed) document whose
-    /// own `content_hash` covers the payload's bytes via `content_attr`, so that
-    /// check runs the normal way, through the sidecar.
     /// A [`Finding::PayloadFixityMismatch`] per owned payload whose bytes no
     /// longer hash to the `content_hash` beside its value, and a
     /// [`Finding::PayloadOwnedTwice`] per value naming a file another value
@@ -2449,6 +2428,30 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         Ok(findings)
     }
 
+    /// Verify every recorded content checksum reachable from `start` — one
+    /// [`Finding::FixityMismatch`] per document whose bytes no longer hash to what
+    /// it recorded. This is the bit-rot pass, the integrity question link
+    /// validation cannot answer: *are the bytes still the bytes?*
+    ///
+    /// It honors whatever hash is on record, independent of the workspace's
+    /// fixity *setting* — the setting governs what is written, never what is
+    /// checked, so a hash present on disk is always verified. A document with no
+    /// recorded hash is skipped (a document predating fixity is not "corrupt"),
+    /// and a digest prov does not recognize (a future algorithm) is left
+    /// unverified rather than flagged. The reachable set is exactly the one
+    /// [`orphans`](Self::orphans) uses.
+    ///
+    /// The bytes a document's hash covers depend on its shape: a document that
+    /// points `content` at a sibling (an attachment payload, or a separated prose
+    /// body) hashes *that file*; a combined document hashes its own body.
+    ///
+    /// A **shadowed** payload (`attach --opaque`) is excluded from the loop below
+    /// via [`reachable_documents`](Self::reachable_documents) — it is never
+    /// parsed for a `content_hash` of its *own*, because that field, if present,
+    /// belongs to the exhibit, not this workspace. Its actual fixity is still
+    /// checked: the sidecar beside it is an ordinary (unshadowed) document whose
+    /// own `content_hash` covers the payload's bytes via `content_attr`, so that
+    /// check runs the normal way, through the sidecar.
     async fn fixity_findings(
         &self,
         start: &Path,
@@ -2840,7 +2843,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             }
             // An archive claimed in bulk is accounted for by its manifest, and
             // its rows are pinned in a document the tree does reach — the same
-            // exclusion `attach --all` and the capture-set report make.
+            // exclusion `attach --all` makes.
             if self.graph().under_manifest(doc).await? {
                 continue;
             }
@@ -3144,8 +3147,9 @@ mod tests {
     #[test]
     fn a_named_root_whose_parent_resolves_locally_is_still_reported() {
         // The two spellings that look foreign and are not. A reference qualified
-        // with the workspace's *own* name is local (`resolve_link_with`), so such
-        // a root has a real parent; and a plain path always did.
+        // with the workspace's *own* name is local (`resolve_link_with`), so
+        // such a root has a real parent, and so does one whose parent is a
+        // plain path.
         for (tag, parent) in [
             ("named-root-self-qualified", "id:inner/abc123"),
             ("named-root-local-path", "'[Home](/index.md)'"),
@@ -3264,10 +3268,10 @@ mod tests {
 
     #[test]
     fn a_body_hash_a_workspace_kept_from_the_retired_tier_is_reported_once() {
-        // A workspace that ran `fixity: all` arrives here with a `content_hash`
-        // in every combined document. They are still *verified* — a hash on
-        // record is always checked — but nothing restamps one after an edit, so
-        // the population is reported so the author can settle it.
+        // A workspace that ran the retired `fixity: all` tier has a
+        // `content_hash` in every combined document. They are still *verified*
+        // — a hash on record is always checked — but nothing restamps one after
+        // an edit, so the population is reported so the author can settle it.
         let dir = tempdir("legacy-body-hash");
         write(&dir, "index.md", "---\ncontents:\n- a.md\n- b.md\n---\n");
         for (name, body) in [("a.md", "alpha\n"), ("b.md", "beta\n")] {
@@ -3330,7 +3334,7 @@ mod tests {
         assert_eq!(block_on(ws.check("index.md")).unwrap(), vec![]);
     }
 
-    /// `check` is ten passes over one graph, and several of them want the same
+    /// `check` is many passes over one graph, and several of them want the same
     /// documents. The read scope it opens is what makes that composition cost
     /// one read per document instead of one per pass.
     #[test]
@@ -3623,7 +3627,7 @@ mod tests {
 
     /// A `type: date` field is held to what a date view can read: a calendar
     /// date, an instant, or EDTF. Prose in it is a finding naming the field,
-    /// so `May 1943` stops being a silent undated record.
+    /// so `May 1943` is not a silent undated record.
     #[test]
     fn a_date_field_flags_prose_and_accepts_edtf() {
         let dir = tempdir("date-field");
@@ -3721,8 +3725,7 @@ mod tests {
     #[test]
     fn a_closed_vocabulary_reaches_the_act_inside_a_generated_mapping() {
         // The `how` of a `generated` mapping is a key one level down, and a
-        // `fields` declaration reaches it by dotted path. Every document
-        // written before the key existed lacks it, so a mapping without one
+        // `fields` declaration reaches it by dotted path. A mapping without one
         // is held to nothing.
         let dir = tempdir("vocab-generated-how");
         write(
@@ -4165,7 +4168,7 @@ mod tests {
     fn a_self_qualified_reference_is_checked_like_a_local_one() {
         // The other side of the invariant: once the workspace claims the name,
         // a reference qualified with it stops being foreign — including when it
-        // dangles, which is now a real finding rather than a silent pass.
+        // dangles, which is a real finding rather than a silent pass.
         let dir = tempdir("self-qualified-check");
         write(
             &dir,
@@ -4239,7 +4242,8 @@ mod tests {
     fn check_says_nothing_about_a_same_document_anchor() {
         // The ordinary shape of a long markdown document: headings, and links
         // down to them. None of it names a file, so none of it is prov's to
-        // check — reporting it broken made `check` a thing to be filtered.
+        // check — reporting it broken would make `check` a thing to be
+        // filtered.
         let dir = tempdir("anchor-check");
         write(
             &dir,
@@ -4318,8 +4322,8 @@ mod tests {
     #[test]
     fn check_diagnoses_a_broken_markdown_body_link() {
         // A markdown body link to a missing file is a broken-link finding — the
-        // diagnosis half of body-link ownership. A wikilink to nowhere was
-        // already caught above; this is parity for markdown/djot links.
+        // diagnosis half of body-link ownership. A wikilink to nowhere is one
+        // the same way.
         let dir = tempdir("md-body-check");
         write(
             &dir,
@@ -4344,13 +4348,12 @@ mod tests {
 
     #[test]
     fn check_diagnoses_a_dangling_image_and_says_nothing_about_a_present_one() {
-        // The other half of the decision a-directory-moves-one-document-at-a-time
-        // left open: an image names a payload rather than a document, so it was
-        // no edge and `check` had nothing to say when the picture was gone. Now
-        // it is censused by path — a missing one is a broken body link, a
-        // present one is nothing, an external one is nothing, and the picture
-        // itself joins the reachable set (so an ignore list no longer files an
-        // embedded picture as unreached). Inside a code fence it is still code.
+        // An image names a payload rather than a document, and is an edge all
+        // the same: it is censused by path — a missing one is a broken body
+        // link, a present one is nothing, an external one is nothing, and the
+        // picture itself joins the reachable set (so an ignore list does not
+        // file an embedded picture as unreached). Inside a code fence it is
+        // code.
         let dir = tempdir("image-check");
         write(
             &dir,
@@ -4491,13 +4494,13 @@ mod tests {
     /// title index, and a walk over a library whose links are all ids reads
     /// nothing outside what it reaches.
     ///
-    /// It used to: `id:abc` has no separator and no extension, so it was
+    /// The hazard: `id:abc` has no separator and no extension, so it looks
     /// "alias-shaped", and a spanning link of that shape makes the bounded
     /// title scope give up and scan every directory under the root. The copy
     /// below stands for another tool's store inside the library (historica's
     /// `history/operations/` in a diaryx library), which nothing links and the
-    /// workspace has not declared out of scope; each walk read every document
-    /// in it.
+    /// workspace has not declared out of scope; taken as an alias, each walk
+    /// would read every document in it.
     #[test]
     fn an_id_linked_walk_reads_nothing_it_does_not_reach() {
         use crate::fs_faults::CountingFs;
@@ -4541,12 +4544,12 @@ mod tests {
     /// narrows, an export plan, the term holds — are bounded by the
     /// workspace's parking as the workspace's own walks are.
     ///
-    /// The regression: `prov_views::documents` walked with `Graph::tree_with`,
-    /// which parked nothing, so a spanning `[[alias]]` forced a full title scan
-    /// that read every revision in a declared-out-of-scope store (historica's
-    /// `history/operations/` in a diaryx library, read on every publish) and
-    /// every item in a legacy recycle bin — and then found each document
-    /// twice, so the alias it was building the index for came out ambiguous.
+    /// A walk that parked nothing would, at a spanning `[[alias]]`, be forced
+    /// into a full title scan that reads every revision in a
+    /// declared-out-of-scope store (historica's `history/operations/` in a
+    /// diaryx library, on every publish) and every item in a legacy recycle bin
+    /// — and then finds each document twice, so the alias it is building the
+    /// index for comes out ambiguous.
     #[test]
     fn a_walk_through_the_graph_reads_nothing_the_workspace_parks() {
         use crate::fs_faults::CountingFs;
@@ -4649,9 +4652,9 @@ mod tests {
         );
     }
 
-    // Real-world regression: a fenced code block containing Python list
-    // comprehensions (`[[float('inf')] * width ...]`) must never be mistaken
-    // for a `[[…]]` wikilink — DESIGN §8's motivating example, life-sized.
+    // A fenced code block containing Python list comprehensions
+    // (`[[float('inf')] * width ...]`) must never be mistaken for a `[[…]]`
+    // wikilink — DESIGN §8's motivating example, life-sized.
     #[test]
     fn check_does_not_flag_python_list_comprehensions_in_a_code_block_as_broken_links() {
         let dir = tempdir("code-brackets");
@@ -4691,9 +4694,9 @@ mod tests {
 
     #[test]
     fn angle_bracketed_and_absolute_links_resolve_in_the_graph() {
-        // The Adam's-Archive shape: the root links a spaced child by an
-        // angle-bracketed, workspace-absolute path, and the child points back
-        // by an absolute path. Everything must resolve — no missing/broken.
+        // The root links a spaced child by an angle-bracketed,
+        // workspace-absolute path, and the child points back by an absolute
+        // path. Everything must resolve — no missing/broken.
         let dir = tempdir("archive-links");
         write(
             &dir,
@@ -4956,11 +4959,11 @@ mod tests {
     #[test]
     fn a_disconnected_island_is_reported_once_at_the_link_it_is_missing() {
         // The failure the bounded sweep cannot see: a whole subtree, internally
-        // well-linked, that no `contents` anywhere points into. Every document in
-        // it is unreachable and a capture would take none of them, and `check`
-        // used to report **clean** — precisely *because* it never scanned the
-        // directory. What survives the bound is the island's own claim: its top
-        // document names a parent in the tree, and that parent does not list it.
+        // well-linked, that no `contents` anywhere points into. Every document
+        // in it is unreachable, and the bounded sweep alone would report
+        // **clean** — precisely *because* it never scans the directory. What
+        // survives the bound is the island's own claim: its top document names
+        // a parent in the tree, and that parent does not list it.
         //
         // One finding, at that one link. The interior is left alone: writing the
         // entry makes the whole subtree reachable, so reporting its members too
@@ -5083,8 +5086,8 @@ mod tests {
     fn a_sidecar_its_parent_dropped_is_missing_containment() {
         // spec §4 calls a sidecar "an ordinary content node", and a `.md` in the
         // same place is reported — so a card the parent stopped listing must be
-        // too, with the same derived repair. Both passes used to choose their
-        // population by prose extension, and `photo.jpg.yaml` is not prose.
+        // too, with the same derived repair. Neither pass may choose its
+        // population by prose extension: `photo.jpg.yaml` is not prose.
         let dir = tempdir("sidecar-dropped");
         write(&dir, "index.md", "---\ntitle: Home\n---\n");
         std::fs::write(dir.join("photo.jpg"), b"\xff\xd8\x01").unwrap();

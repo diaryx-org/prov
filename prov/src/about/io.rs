@@ -69,9 +69,9 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     ///
     /// Deleting is safe here in a way it is not anywhere else in prov: the page
     /// is derived, so nothing user-authored can be lost (spec §4 — "a pure
-    /// function of configuration, therefore discardable"). It is *not* routed to
-    /// the recycle bin for the same reason; a bin entry would promise a recovery
-    /// worth having, and regeneration is always available instead.
+    /// function of configuration, therefore discardable"). It is *not* recorded
+    /// in the deletion log for the same reason; a record would promise a
+    /// recovery worth having, and regeneration is always available instead.
     ///
     /// Returns the path removed, or `None` when there was no page to remove.
     pub async fn remove_about(&self, root_doc: &Path) -> Result<Option<PathBuf>> {

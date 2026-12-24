@@ -132,10 +132,9 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
 
     /// Convert the metadata block of the document at `file` to a different
     /// frontmatter language — re-emitting its embedded metadata in `format` while
-    /// keeping the document's *embedding shape* (delimited frontmatter stays
-    /// delimited, a ```` ```lang ```` code block stays a code block, an HTML island
-    /// stays an island) and every value. Only the serialization changes; comments
-    /// do not survive a cross-format rewrite (a YAML comment has no JSON home).
+    /// keeping the document's *embedding shape* and every value. Only the
+    /// serialization changes; comments do not survive a cross-format rewrite (a
+    /// YAML comment has no JSON home).
     ///
     /// **Per-file by default (DESIGN §8),** like [`convert_link_style`](Self::convert_link_style):
     /// a document's metadata format is its own to declare, so a workspace may hold
@@ -156,20 +155,18 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     }
 
     /// Convert the metadata block of the document at `file` to a different
-    /// *embedding shape* — re-emitting its frontmatter as `style`
-    /// (`delimited`/`code_block`/`html_script`/`html_code`) while keeping its
-    /// frontmatter *language* and every value. The companion of
-    /// [`convert_meta_format`](Self::convert_meta_format) on the other metadata axis:
-    /// where that keeps the shape and swaps the language, this keeps the language
-    /// and swaps the shape — so a `delimited` YAML block can become a ```` ```yaml ````
-    /// code block that can then hold fig.
+    /// *embedding shape* — re-emitting its frontmatter as `style` while keeping
+    /// its frontmatter *language* and every value. The companion of
+    /// [`convert_meta_format`](Self::convert_meta_format) on the other metadata
+    /// axis: where that keeps the shape and swaps the language, this keeps the
+    /// language and swaps the shape. `delimited` is the only fenced shape, so
+    /// converting a fenced document to it is always a no-op.
     ///
     /// Same discipline as its companion: per-file by default (`recursive` sweeps the
-    /// spanning subtree), a no-op when the document is already in `style` or carries
-    /// no block. Two shapes are out of scope and rejected: `separate` (moving
-    /// metadata to a sibling file is a move, not a re-fence), and a language the
-    /// target shape cannot carry (`delimited` + fig — fig has no delimiter syntax).
-    /// Returns the paths of the documents actually rewritten.
+    /// spanning subtree), a no-op when the document is already in `style` or
+    /// carries no block. `separate` is out of scope and rejected: moving
+    /// metadata to a sibling file is a move, not a re-fence. Returns the paths
+    /// of the documents actually rewritten.
     pub async fn convert_meta_embed(
         &mut self,
         file: &Path,
@@ -511,7 +508,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// from the document's `(style, format)` pair with one coordinate replaced,
     /// then re-emit the block in it. `Format` replaces the format and keeps the
     /// current style; `Embed` replaces the style and keeps the current format.
-    /// With frontmatter the only fenced style left, an `Embed` conversion of a
+    /// With frontmatter the only fenced style, an `Embed` conversion of a
     /// fenced document is always already there, or a move to `separate`.
     async fn reformat_document(
         &self,
@@ -820,7 +817,7 @@ mod tests {
     #[test]
     fn convert_meta_format_renders_sequences_the_canonical_way() {
         let dir = tempdir("convert-meta-seq");
-        // A *single-element* `contents` is the case that exposed the splice bug.
+        // A *single-element* `contents` is the case that splice gets wrong.
         write(
             &dir,
             "index.md",
@@ -850,9 +847,8 @@ mod tests {
 
     #[test]
     fn convert_meta_format_carries_delimited_yaml_to_figl_directly() {
-        // Through prov 0.18 a `delimited` block could not hold fig, and the way
-        // there was a detour through a `code_block`. twig's `---figl` is a
-        // delimited figl block, so the format axis gets there in one step.
+        // twig's `---figl` is a delimited figl block, so the format axis
+        // carries a `delimited` block to fig in one step.
         let dir = tempdir("convert-meta-figl");
         write(
             &dir,

@@ -617,8 +617,7 @@ mod tests {
         );
         let ws = content_workspace(&dir);
         assert_eq!(block_on(ws.confirmations("a.md")).unwrap().live.len(), 1);
-        // An edit outside prov that never bumps the stamp is invisible to it,
-        // as it always was.
+        // An edit outside prov that never bumps the stamp is invisible to it.
         let text = read(&dir, "a.md").replace("alpha", "beta");
         std::fs::write(dir.join("a.md"), text).unwrap();
         assert_eq!(block_on(ws.confirmations("a.md")).unwrap().live.len(), 1);
@@ -646,8 +645,8 @@ mod tests {
     }
 
     /// A workspace that does not bind to content reads an `of` on an ordinary
-    /// document as it always did: a digest the document does not record, so
-    /// the entry does not stand.
+    /// document as a digest the document does not record, so the entry does not
+    /// stand.
     #[test]
     fn not_bound_to_content_an_of_on_an_ordinary_document_is_read_as_before() {
         let dir = scratch("confirm", "content-off");

@@ -1,17 +1,16 @@
-//! Body-prose parsing via `twig` — prov's answer to the `content_format`
-//! knob deferred in `docs/next-steps.md`, and the ingredient that makes
+//! Body-prose parsing via `twig` — the ingredient that makes
 //! body-link findings code-aware (DESIGN §8's principle: a `[[…]]` that is
 //! really code, e.g. `[[inf] * n for _ in range(m)]]` inside backticks, must
 //! never be treated as a link).
 //!
-//! `twig` (a sister project, pure Rust since 6.0) parses Markdown/Djot/HTML into
+//! `twig` (a sister project, pure Rust) parses Markdown/Djot/HTML into
 //! a shared AST. [`render_html`] and [`code_spans`] are plain calls into it, no
 //! subprocess involved; each grammar is a language crate of its own
-//! (`twig-markdown`, `twig-djot`, `twig-html`), registered on first use. (`code_spans` used to bind a code-block-specific
-//! accessor, then a selector query per code-bearing kind; it now filters the
-//! flat node array by kind, which needs one call and reaches the detached
-//! definition subtrees a query does not — see `spans_where`.) `twig` is a
-//! required dependency, so these are always available.
+//! (`twig-markdown`, `twig-djot`, `twig-html`), registered on first use.
+//! (`code_spans` filters the flat node array by kind, which needs one call and
+//! reaches the detached definition subtrees a selector query does not — see
+//! `spans_where`.) `twig` is a required dependency, so these are always
+//! available.
 //!
 //! Pair [`code_spans`] with [`crate::link::scan_wikilinks`] (which is what
 //! actually uses it) to keep a body-link scan from ever treating code as
@@ -142,7 +141,7 @@ pub fn transcode(
         .map_err(|e| crate::error::Error::Content(format!("twig produced non-UTF-8: {e}")))
 }
 
-/// Parse `body` as `format` and render it to HTML, via `twig`'s FFI.
+/// Parse `body` as `format` and render it to HTML, via `twig`.
 pub fn render_html(body: &str, format: ContentFormat) -> crate::error::Result<String> {
     let mut doc = parse(body, format)?;
     let html = doc
@@ -176,9 +175,10 @@ pub struct BodySpans {
     /// Each inline `[label](target)` construct — see [`link_spans`].
     pub links: Vec<Range<usize>>,
     /// Each `![alt](target)` construct, the leading `!` included. twig parses an
-    /// image as its own node kind, not as a link, so a scan that collected only
-    /// [`Self::links`] never saw one — and a move rewrote every link in a page's
-    /// body while leaving its pictures pointing at the old directory.
+    /// image as its own node kind, not as a link, so a scan that collected
+    /// only [`Self::links`] would never see one — and a move would rewrite
+    /// every link in a page's body while leaving its pictures pointing at the
+    /// old directory.
     pub images: Vec<Range<usize>>,
 }
 
@@ -186,9 +186,8 @@ pub struct BodySpans {
 /// **one parse**.
 ///
 /// All are read off the same node array, because a body-link scan wants each
-/// and twig's parse is the expensive part: [`crate::link::scan_body_links`]
-/// asked for them separately and so parsed every document's prose twice, which
-/// a profile of `check` put at 41% of the run. The two lists come back sorted
+/// and twig's parse is the expensive part: asking for them separately would
+/// parse every document's prose twice. The lists come back sorted
 /// by start offset, each exactly as its single-kind accessor would have
 /// returned it.
 pub fn code_and_link_spans(body: &str, format: ContentFormat) -> crate::error::Result<BodySpans> {
@@ -233,17 +232,18 @@ pub fn code_and_link_spans(body: &str, format: ContentFormat) -> crate::error::R
 /// **Why the flat node array and not `twig`'s selector query.** A parsed
 /// document is not one tree. Footnote and link-reference definitions resolve by
 /// *label* rather than by position, so twig attaches them to no parent — and
-/// `twig_document_query` walks from the root, which means it never enters them.
-/// Both of prov's uses were wrong inside a footnote in the two opposite
-/// directions at once: a `` `[[x]]` `` in a footnote body was not reported as
-/// code, so the lexical wikilink scan promoted it to a link (DESIGN §8's
-/// false positive, the exact thing [`code_spans`] exists to prevent), and a real
-/// `[a](b.md)` in a footnote body was not reported as a link, so a rename never
-/// rewrote it and no broken-link finding was ever raised for it.
+/// `Document::query` walks from the root, which means it never enters them.
+/// Both of prov's uses would be wrong inside a footnote, in the two opposite
+/// directions at once: a `` `[[x]]` `` in a footnote body would not be
+/// reported as code, so the lexical wikilink scan would promote it to a link
+/// (DESIGN §8's false positive, the exact thing [`code_spans`] exists to
+/// prevent), and a real `[a](b.md)` in a footnote body would not be reported
+/// as a link, so a rename would never rewrite it and no broken-link finding
+/// would ever be raised for it.
 ///
 /// `Document::nodes` is indexed over the whole arena rather than walked from the
-/// root, so the detached definition subtrees are simply in it. It also replaces
-/// the four separate queries [`code_spans`] used to issue — twig's selector
+/// root, so the detached definition subtrees are simply in it. It also takes
+/// one call where [`code_spans`] would need four queries — twig's selector
 /// grammar has no union combinator, and a kind predicate needs none.
 fn spans_where(
     body: &str,
@@ -465,9 +465,9 @@ mod tests {
 
     #[test]
     fn code_spans_covers_every_code_bearing_kind_in_one_pass() {
-        // One kind predicate over the flat array replaces four separate
-        // selector queries; all four kinds must still be reported, in source
-        // order regardless of the order the arena holds them in.
+        // One kind predicate over the flat array covers all four code kinds;
+        // each must be reported, in source order regardless of the order the
+        // arena holds them in.
         let body = "`v`\n\n```\nfenced\n```\n\n<span>raw</span>\n\n<div>\nblock\n</div>\n";
         let spans = code_spans(body, ContentFormat::Markdown).unwrap();
         assert!(

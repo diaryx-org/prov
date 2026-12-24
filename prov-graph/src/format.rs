@@ -19,7 +19,7 @@ pub enum MetaFormat {
     /// TOML: `+++` frontmatter, `.toml` files.
     Toml,
     /// fig's own authoring dialect: `---figl` frontmatter, `.figl` files.
-    /// Named `fig` through fig 5, a spelling prov still reads.
+    /// `fig` is an older spelling prov still reads.
     Figl,
 }
 

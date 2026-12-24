@@ -122,7 +122,7 @@ impl Address {
 
     /// Parse an address as a command line names one value: `contents[0]`,
     /// as fig and a finding write it, or `contents.0`, the dotted spelling
-    /// `prov get`/`set`/`unset` took first. A dotted all-digit step after the
+    /// `prov get`/`set`/`unset` also take. A dotted all-digit step after the
     /// first is a list index; the first step is always a key, since the root
     /// of a document's metadata is a mapping. `None` when the text has a `[]`
     /// in it, which names every item rather than one.
@@ -359,8 +359,8 @@ pub fn values_at<'v, V: Navigate>(root: &'v V, path: &FieldPath) -> Vec<(Address
 /// Every string `path` governs in `root`, with its address: a value that is a
 /// string is one, addressed where the path landed; a value that is a list is
 /// each of its string items, addressed by position, with the items that are
-/// not strings holding their place in the count. This is how a relation
-/// field has always been read (`tags: [a, b]` is two values), applied at the
+/// not strings holding their place in the count. This is how a relation field
+/// is read (`tags: [a, b]` is two values), applied at the
 /// end of whatever path reached it.
 pub fn strings_at<V: Navigate>(root: &V, path: &FieldPath) -> Vec<(Address, String)> {
     let mut out = Vec::new();

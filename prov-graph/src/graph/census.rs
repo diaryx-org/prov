@@ -235,9 +235,8 @@ enum NameMatch {
 /// These are facts about *traversal state* — they need the queue, the
 /// visited set, the inverse lookup — so only the walk can raise them; a
 /// single [`CensusEntry`]'s [`Resolution`] is not enough (that half of the
-/// story is `validate`'s [`CensusEntry`]-keyed
-/// `prov`'s `validate` instead, since a resolution *is* already the
-/// fact). `validate::check` turns each variant here into the
+/// story `prov`'s `validate` reads off each [`CensusEntry`] instead, since a
+/// resolution *is* already the fact). `validate` turns each variant here into the
 /// `prov`'s `Finding` that names it — one to one, since
 /// the walk already knows exactly what happened and there is nothing left to
 /// infer. Keeping the enum here rather than importing `Finding` is what
@@ -641,7 +640,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
         // What `queue` holds, for the duplicate-containment check: a path is
         // pushed only when it is neither visited nor queued, so the stack never
         // holds one twice and the set mirrors it exactly. Scanning the stack
-        // instead was a path comparison per queued document per spanning link.
+        // instead would be a path comparison per queued document per spanning
+        // link.
         let mut queued: FastSet<std::ffi::OsString> =
             queue.iter().map(|p| p.as_os_str().to_owned()).collect();
 
@@ -650,8 +650,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
 
         // The nominal-resolution index, built lazily — only if a `[[alias]]` link
         // is actually encountered. A path/id workspace never scans (which, at the
-        // root of a larger repo, would read every file under `target/`, vendored
-        // trees, and the rest — the reported multi-second `tree`/`check`).
+        // root of a larger repo, would read every file under `target/`,
+        // vendored trees, and the rest).
         let mut titles: Option<TitleIndex> = None;
 
         let spanning = self.relations().spanning_relation().map(str::to_owned);
@@ -1143,7 +1143,7 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
         if link.is_same_document() {
             return Resolution::SameDocument;
         }
-        // Mirrors `Workspace::resolve_link_with`: a reference qualified with
+        // Mirrors `resolve_link_with`: a reference qualified with
         // this workspace's own name is local, any other qualifier is foreign,
         // and a malformed `id:` body is a broken id rather than a filename that
         // happens to contain a colon.
@@ -1222,9 +1222,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// ([`crate::memo`]). This runs once per link resolved, and a workspace's
     /// links point overwhelmingly at directories the same walk has already
     /// asked about — without the memo, a flat workspace of N documents reads
-    /// one directory of N entries N times over, which is where `check`'s cost
-    /// went quadratic. Outside a scope it is the plain directory read it always
-    /// was.
+    /// one directory of N entries N times over, and `check`'s cost goes
+    /// quadratic. Outside a scope it is a plain directory read.
     async fn exact_name(&self, path: &Path) -> NameMatch {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return NameMatch::None;
@@ -1454,11 +1453,11 @@ mod tests {
         }
     }
 
-    /// The regression this memo exists for. Every link resolved asks its target's
+    /// What the listing memo exists for. Every link resolved asks its target's
     /// parent directory whether the name is there, so without a memo a workspace
-    /// of N documents in one directory reads that directory ~N times — the
-    /// quadratic term that made `check` unusable on a few thousand documents.
-    /// One directory, one read.
+    /// of N documents in one directory reads that directory ~N times — a
+    /// quadratic term that would make `check` unusable on a few thousand
+    /// documents. One directory, one read.
     #[test]
     fn a_walk_reads_each_directory_once_however_many_links_point_into_it() {
         let dir = tempdir("dir-memo");
@@ -1583,8 +1582,9 @@ mod tests {
     fn an_alias_with_a_locator_resolves_to_the_document_the_alias_names() {
         // §4's equivalence, at the layer `check` actually reads: the locator
         // changes where in a document a reader lands, never which document is
-        // found. Asking the title index for `Mosiah 1#v2` misses every time and
-        // used to fall through to a path, reporting a live document as broken.
+        // found. Asking the title index for `Mosiah 1#v2` would miss every
+        // time and fall through to a path, reporting a live document as
+        // broken.
         let dir = tempdir("alias-locator");
         write(
             &dir,

@@ -29,8 +29,8 @@
 //! and [`is_shadowed_payload`](prov_graph::graph::Graph::is_shadowed_payload) is
 //! what holds prov to it in the scans that would otherwise read the file.
 //!
-//! Move and delete need no new code: a sidecar is a separated node, so
-//! [`rename`](Workspace::rename) already relocates the payload beside it (keeping
+//! Move and delete need no code of their own: a sidecar is a separated node, so
+//! [`rename`](Workspace::rename) relocates the payload beside it (keeping
 //! `content` correct) and [`delete`](Workspace::delete) removes the pair.
 
 use std::collections::BTreeSet;
@@ -110,8 +110,8 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     /// what the root reaches, and taking a start document would imply it was.
     pub async fn loose_attachments(&self) -> Result<Vec<PathBuf>> {
         // No discoverable root means no pointers to follow and so no known
-        // stores — the scan is then exactly what it was before, over a
-        // workspace that has no history or bin to walk into anyway.
+        // stores — the scan is then over a workspace that has no history or bin
+        // to walk into anyway.
         let parked = match self.root_document().await? {
             Some(root_doc) => self.parked_dirs(&root_doc).await?,
             None => Vec::new(),

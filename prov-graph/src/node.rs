@@ -5,7 +5,7 @@
 //! it all live there (`prov::node`). This crate needs only the shape, because
 //! its scans are the ones that would otherwise walk straight into a workspace
 //! nested inside the one they serve and read its ids and titles as their own.
-//! The boundary proposal made such a directory a workspace of its own; a scan
+//! Such a directory is a workspace of its own; a scan
 //! that meets one stops at its edge, as the census already stops at a foreign
 //! reference.
 

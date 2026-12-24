@@ -91,8 +91,8 @@ impl Link {
         }
         // Bare value: stored byte-literal, angle brackets and all. Unlike the
         // markdown-link branch above, there is no URL position here to unwrap —
-        // a bare `<…>`-shaped string is data, not delimiters (see `parse`'s doc
-        // comment and the C2 regression tests).
+        // a bare `<…>`-shaped string is data, not delimiters (see `parse`'s
+        // doc comment).
         Self {
             label: None,
             target: raw.to_string(),
@@ -255,9 +255,8 @@ impl Link {
 /// unwrapped target, or `None` when `raw` doesn't have this shape.
 ///
 /// Ports diaryx_core's `link_parser::try_parse_markdown_link` byte-for-byte
-/// (see module doc comment) rather than re-deriving it, because its two
-/// corrected behaviors are exactly what C2/C3 need and diaryx's test suite is
-/// the ground truth for their edge cases:
+/// rather than re-deriving it, because diaryx's test suite is the ground truth
+/// for the edge cases:
 /// - The label is whatever sits between the first `[` and the first `]`
 ///   immediately followed by `(` — *not* whatever precedes the last `)` in the
 ///   whole string, so trailing prose after the link (`"[Title](/a.md) note"`)
@@ -268,7 +267,7 @@ impl Link {
 ///   after that `)` is deliberately never inspected — tolerated, not merely
 ///   permitted.
 /// - Angle brackets are only unwrapped here, on the URL of a link that already
-///   parsed as `[label](…)` — never on a bare value (that's C2; see
+///   parsed as `[label](…)` — never on a bare value (see
 ///   [`Link::parse`]'s doc comment and `parse_impl`'s bare-value branch).
 fn split_markdown_link(raw: &str) -> Option<(String, String)> {
     if !raw.starts_with('[') {
@@ -300,9 +299,9 @@ fn split_markdown_link(raw: &str) -> Option<(String, String)> {
 /// `s` — the end of a Markdown link's text. A label may hold brackets of its
 /// own as long as they balance, as CommonMark has it, and the commonest case is
 /// a linked picture, `[![alt](pic.jpg)](url)`: the first `]` there is the
-/// image's, and splitting at it read the label as `![alt` and the target as
-/// `pic.jpg`. A backslash-escaped bracket is text and counts for neither side.
-/// A label whose brackets never balance yields `None`.
+/// image's, and splitting at it would read the label as `![alt` and the target
+/// as `pic.jpg`. A backslash-escaped bracket is text and counts for neither
+/// side. A label whose brackets never balance yields `None`.
 fn find_closing_bracket(s: &str) -> Option<usize> {
     let mut depth = 0u32;
     let mut escaped = false;
@@ -331,10 +330,9 @@ fn find_closing_bracket(s: &str) -> Option<usize> {
 /// nesting depth zero, treating every `(` as opening one more level. A target
 /// with no closing paren at all (an unterminated link) yields `None`.
 ///
-/// This is the crux of the C3 fix: the old code demanded the link be the very
-/// end of the input (`raw.strip_suffix(')')` on the whole trimmed string), so
-/// `"[Title](/a.md) trailing junk"` fell through to a bare target holding the
-/// entire string. Scanning for the *matching* close paren instead — and never
+/// Demanding that the link be the very end of the input would turn
+/// `"[Title](/a.md) trailing junk"` into a bare target holding the entire
+/// string. Scanning for the *matching* close paren instead — and never
 /// examining what follows it — makes the split correct both for a target
 /// containing its own balanced parens (`/file (1).md`, `/file (a (b)).md`) and
 /// for trailing prose after the link.
@@ -367,10 +365,10 @@ fn emit_target(target: &str) -> String {
 }
 
 /// The write style for links a workspace authors — prov's analogue of
-/// diaryx's `LinkFormat`, and read from the same place: the `link_format` key in
-/// the root document's frontmatter (a fact declared *in* the workspace, not an
-/// app-private config). Every link prov writes (autofix today; create/rename
-/// in time) uses this, so a repair never introduces a foreign style.
+/// diaryx's `LinkFormat`, and declared like it *in* the workspace, not in an
+/// app-private config: the `references.notation` and `references.path_style`
+/// keys. Every link prov writes uses this, so a repair never introduces a
+/// foreign style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LinkStyle {
     /// `[Title](/path/file.md)` — workspace-absolute Markdown link. diaryx's
@@ -416,8 +414,8 @@ impl LinkStyle {
 
 /// The syntactic form a reference is written in — the config-facing notation
 /// axis (`references.notation`), orthogonal to [`PathStyle`]. This is the clean
-/// split of what the internal [`Wrapper`] + `plain_`/`markdown_` [`LinkStyle`]
-/// prefix fused: `Bare` is a path with no brackets, `Markdown` is `[Title](…)`,
+/// split of what the internal [`Wrapper`] + `Plain`/`Markdown` [`LinkStyle`]
+/// prefix fuse: `Bare` is a path with no brackets, `Markdown` is `[Title](…)`,
 /// `Wikilink` is `[[…]]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Notation {
@@ -426,7 +424,7 @@ pub enum Notation {
     Markdown,
     /// `[[target]]` / `[[target|Title]]`.
     Wikilink,
-    /// A bare `target`, no brackets — what the old `plain_*` link formats wrote.
+    /// A bare `target`, no brackets.
     Bare,
 }
 
@@ -474,15 +472,15 @@ impl Notation {
 /// `references.path_style` axis, orthogonal to [`Notation`]. Applies to path
 /// targets only (id/alias ignore it).
 ///
-/// Two resolutions, and deliberately not three. A `canonical` style once emitted
-/// a *workspace*-relative path with no leading slash (`path/file.md`), which
-/// [`resolve`] reads as *directory*-relative — so a canonical link resolved to
-/// what it named only from a document at the workspace root, and silently
-/// misresolved everywhere else. The ambiguity of a bare path is settled by
-/// committing to one meaning rather than by tagging it: **bare is
+/// Two resolutions, and deliberately not three. A third, `canonical`, would
+/// emit a *workspace*-relative path with no leading slash (`path/file.md`),
+/// which [`resolve`] reads as *directory*-relative — so a canonical link would
+/// resolve to what it names only from a document at the workspace root, and
+/// silently misresolve everywhere else. The ambiguity of a bare path is settled
+/// by committing to one meaning rather than by tagging it: **bare is
 /// directory-relative**, and a workspace-relative reference is spelled
 /// [`Root`](Self::Root), with the slash that says so. `prov convert <root>
-/// link_format markdown_root -r` restyles a workspace that used the old value.
+/// path_style root -r` restyles an older workspace that still declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PathStyle {
     /// Workspace-absolute: `/path/file.md`.
@@ -605,7 +603,7 @@ pub const LOCATOR_SEPARATOR: char = '#';
 /// guard with [`Link::is_external`] first, as [`Link::locator`] does.
 ///
 /// The cost of the convention is a document whose *filename* contains `#`,
-/// which can no longer be linked by path. That is the same trade every URL and
+/// which cannot be linked by path. That is the same trade every URL and
 /// Markdown implementation makes, and the character is rare in filenames where
 /// a locator is not.
 pub fn split_locator(target: &str) -> (&str, Option<&str>) {
@@ -828,8 +826,7 @@ pub struct ReferenceStyle {
 }
 
 impl Default for ReferenceStyle {
-    /// Markdown path links in the default [`LinkStyle`] — the pre-existing
-    /// behavior, so an unconfigured workspace is unchanged.
+    /// Markdown path links in the default [`LinkStyle`].
     fn default() -> Self {
         Self {
             wrapper: Wrapper::Markdown,
@@ -872,8 +869,8 @@ pub fn format_reference(
 ) -> String {
     let style = style.normalized();
     match style.addressing {
-        // No id available (identity off / does not register on link) degrades to
-        // a path link, mirroring the pre-existing `authored_target` fallback.
+        // No id available (identity off / does not register on link) degrades
+        // to a path link.
         Addressing::Id => match id {
             Some(id) => wrap(style.wrapper, &id_target(id), title, style.label),
             None => format_path(
@@ -920,7 +917,7 @@ fn format_path(
 }
 
 /// The bare path *text* a path reference points at, in the shape `path_style`
-/// selects: workspace-absolute (`/canonical`), relative, or canonical.
+/// selects: workspace-absolute (`/path`) or relative.
 pub fn path_text(path_style: LinkStyle, from: &Path, to: &Path) -> String {
     match path_style {
         LinkStyle::MarkdownRoot | LinkStyle::PlainRoot => format!("/{}", to.to_string_lossy()),
@@ -952,7 +949,7 @@ fn wrap_alias(title: &str) -> String {
 ///
 /// This is the body-text sibling of a metadata [`Link`]. The `target` is either
 /// a path (`[[notes/a.md]]`, the identity-free Diaryx-style link that moves
-/// rewrite) or a `colophon:<id>` reference (`[[colophon:ajp7eq]]`, the
+/// rewrite) or an `id:<id>` reference (`[[id:ajp7eq]]`, the
 /// location-independent Obsidian-style link that moves leave alone — the
 /// registry update is its maintenance). Which one a workspace mints is a policy
 /// choice; discovering the span is not, so the scanner is neutral between them.
@@ -1055,10 +1052,10 @@ pub fn parse_wikilinks(body: &str) -> Vec<Wikilink> {
 /// the same code span — by the time that happens, the real link was never
 /// emitted as a separate [`Wikilink`] to keep. [`scan_wikilinks`] avoids the
 /// problem at the source (it never lets a lexical scan cross a code span in
-/// the first place) and is what `census`/`check`/rename actually use; reach
-/// for this function only when you already have a trustworthy `Vec<Wikilink>`
-/// (e.g. from a segment [`scan_wikilinks`] itself produced) and just need the
-/// range check.
+/// the first place) and so does [`scan_body_links`], which
+/// `census`/`check`/rename use; reach for this function only when you already
+/// have a trustworthy `Vec<Wikilink>` (e.g. from a segment [`scan_wikilinks`]
+/// itself produced) and just need the range check.
 pub fn exclude_code_spans(links: Vec<Wikilink>, code_spans: &[Range<usize>]) -> Vec<Wikilink> {
     links
         .into_iter()
@@ -1070,14 +1067,14 @@ pub fn exclude_code_spans(links: Vec<Wikilink>, code_spans: &[Range<usize>]) -> 
         .collect()
 }
 
-/// Scan `body` for wikilinks the way `census`/`check`/the rename machinery
-/// actually should — never [`parse_wikilinks`] directly. When `path`'s
+/// Scan `body` for wikilinks alone, the way a caller that acts on them should —
+/// never [`parse_wikilinks`] directly. When `path`'s
 /// extension names a format `twig` understands, every code span (fenced/inline
 /// code, raw escapes) is treated as opaque *before* the lexical `[[`…`]]` scan
 /// ever sees it: each prose run between code spans is scanned on its own and the
 /// results stitched back into `body`-relative spans. For an unrecognized
-/// extension — or if the parse fails — this is exactly [`parse_wikilinks`] over
-/// the whole body, the same behavior as before code-awareness existed.
+/// extension — or if the parse fails — this is exactly [`parse_wikilinks`]
+/// over the whole body.
 ///
 /// The span is **lexical either way**: twig has no wikilink concept, so it
 /// supplies the mask and nothing more. A caller about to *rewrite* what a span
@@ -1103,8 +1100,8 @@ pub fn scan_wikilinks(path: &Path, body: &str) -> Vec<Wikilink> {
 /// (no grammar for the extension, or a parse that failed) and when the mask is
 /// empty (nothing to scan around).
 ///
-/// Split out so [`scan_body_links`] can pass the mask from the parse it already
-/// made instead of provoking a second one.
+/// Split out so [`scan_body_links`] can pass the mask from the parse it makes
+/// instead of provoking a second one.
 fn wikilinks_within(body: &str, code: Option<&[Range<usize>]>) -> Vec<Wikilink> {
     match code {
         Some(spans) if !spans.is_empty() => scan_outside_spans(body, &merge_spans(spans.to_vec())),
@@ -1138,8 +1135,9 @@ pub struct BodyLink {
     pub span: Range<usize>,
     /// Whether the construct was an image — `![alt](target)` rather than
     /// `[label](target)`. The label is the alt text, and may be empty. An image
-    /// names a payload rather than a document, so the census and the spanning
-    /// scan leave images out; the rewrites carry them like any path target.
+    /// names a payload rather than a document, so the census resolves it by
+    /// path only and the title scope leaves it out; the rewrites carry them
+    /// like any path target.
     pub image: bool,
 }
 
@@ -1174,8 +1172,8 @@ impl BodyLink {
 ///   link, so parsing it with [`Link::parse`] cannot over-reach across a stray
 ///   `)` — the balanced-paren hazard the lexical parser has is structurally
 ///   absent here. Only inline `[label](target)` links are kept (a successful
-///   markdown parse); reference-style and autolink forms are left for a later
-///   pass. An image is kept with [`BodyLink::image`] set and its span starting
+///   markdown parse); reference-style and autolink forms are left out. An image
+///   is kept with [`BodyLink::image`] set and its span starting
 ///   after the `!`.
 ///
 /// Falls back to wikilinks only when the extension names no `twig` grammar or the
@@ -1183,15 +1181,14 @@ impl BodyLink {
 ///
 /// The two finders take **one parse between them**
 /// ([`crate::content::code_and_link_spans`]) rather than one each. Calling
-/// `scan_wikilinks` and `parsed_link_spans` in turn — which is what this did —
-/// parsed every body twice for the two halves of the same node array, and this
-/// runs once per document in every census: 41% of a `check` over twenty
-/// thousand documents was that second parse.
+/// `scan_wikilinks` and `parsed_link_spans` in turn would parse every body
+/// twice for the two halves of the same node array, and this runs once per
+/// document in every census.
 pub fn scan_body_links(path: &Path, body: &str) -> Vec<BodyLink> {
     // Every link kept below is a lexical `[[…]]` or a span `Link::parse` reads
     // as `[label](target)`, which needs a `](` in it. A body holding neither
-    // has no link to find, so it is not parsed: most of a census's cost was
-    // parsing prose to learn that.
+    // has no link to find, so it is not parsed: parsing prose to learn that
+    // would be most of a census's cost.
     if !body.contains("[[") && !body.contains("](") {
         return Vec::new();
     }
@@ -1480,7 +1477,7 @@ fn code_spans_for(path: &Path, body: &str) -> Option<Vec<Range<usize>>> {
     // A twig failure degrades to "no spans" rather than aborting the scan —
     // code-awareness is a refinement, the purely lexical scan above is
     // always a safe fallback. An unrecognized extension is `None` (via
-    // `from_extension`), scanning the whole body as before.
+    // `from_extension`), scanning the whole body.
     crate::content::code_spans(body, format).ok()
 }
 
@@ -1633,8 +1630,8 @@ mod tests {
     fn a_target_that_is_only_a_locator_names_no_path() {
         // `[Section One](#section-one)` is the commonest link in a long
         // markdown document, and it names no file at all. Reading it as a path
-        // would look for a sibling *named* `#section-one`, which is how `check`
-        // came to report every same-document anchor as a broken link.
+        // would look for a sibling *named* `#section-one`, and `check` would
+        // report every same-document anchor as a broken link.
         for target in [
             "#3",
             "#section-one",
@@ -1844,10 +1841,9 @@ mod tests {
 
         // A bare angle-bracketed target — no `[label](…)` around it — is
         // *not* unwrapped: angle brackets are only URL delimiters inside a
-        // parsed markdown link, so a bare `<…>` value stays byte-literal (C2;
-        // diaryx reads a bare `<…>` as a literal path, brackets and all). This
-        // used to unwrap unconditionally; see `bare_angle_bracket_value_stays_literal`
-        // for the dedicated regression coverage.
+        // parsed markdown link, so a bare `<…>` value stays byte-literal
+        // (diaryx reads a bare `<…>` as a literal path, brackets and all). See
+        // `bare_angle_bracket_value_stays_literal` for the dedicated coverage.
         let bare = Link::parse("</Creative Writing/Creative Writing.md>");
         assert_eq!(bare.target, "</Creative Writing/Creative Writing.md>");
         assert_eq!(bare.render(), "</Creative Writing/Creative Writing.md>");
@@ -1858,11 +1854,9 @@ mod tests {
         assert_eq!(plain.render(), "[Blog](/Blog/Blog.md)");
     }
 
-    /// C2 regression: before the fix, the bare-value fallback ran `unbracket`
-    /// on the *whole* raw value, so any `<...>`-shaped bare string (not just
-    /// the diaryx example above) was silently unwrapped. Now the bare branch
-    /// never touches angle brackets — only a successfully parsed
-    /// `[label](<target>)` URL gets unwrapped.
+    /// The bare branch never touches angle brackets, whatever `<...>`-shaped
+    /// string it holds (not just the diaryx example above) — only a
+    /// successfully parsed `[label](<target>)` URL gets unwrapped.
     #[test]
     fn bare_angle_bracket_value_stays_literal() {
         for raw in ["<notes/a.md>", "<https://example.com>", "<a (b) c>", "<>"] {
@@ -1872,18 +1866,16 @@ mod tests {
             assert_eq!(l.render(), raw);
         }
         // Contrast: the *same* angle-bracketed text, once it's the URL of an
-        // actual markdown link, is unwrapped — that part of the old behavior
-        // was correct and stays.
+        // actual markdown link, is unwrapped.
         assert_eq!(Link::parse("[x](<notes/a.md>)").target, "notes/a.md");
     }
 
-    /// C3 regression: before the fix, the markdown-link branch demanded the
-    /// *entire* trimmed input end in `)` (`raw.strip_suffix(')')`), so any
-    /// trailing text after a well-formed link's closing paren made the whole
-    /// value fall through to the bare branch — the complete string, including
-    /// the `[label](target)` syntax, became one literal target. Balanced-paren
-    /// scanning fixes both halves of that: trailing text is tolerated, and
-    /// parens *inside* the target (nested, even) don't confuse the scan.
+    /// Trailing text after a well-formed link's closing paren must not make
+    /// the whole value fall through to the bare branch, where the complete
+    /// string, `[label](target)` syntax included, would become one literal
+    /// target. Balanced-paren scanning holds both halves of that: trailing
+    /// text is tolerated, and parens *inside* the target (nested, even) don't
+    /// confuse the scan.
     #[test]
     fn markdown_link_split_tolerates_trailing_text_and_balanced_parens() {
         // Trailing prose after a legitimate link is ignored, not swallowed.
@@ -1910,16 +1902,15 @@ mod tests {
         let l = Link::parse("[Notes](</My Notes/x.md>) ignored tail");
         assert_eq!(l.target, "/My Notes/x.md");
 
-        // An unterminated target (no closing paren at all) still falls back to
-        // bare, unchanged from before.
+        // An unterminated target (no closing paren at all) falls back to bare.
         let unterminated = "[Title](/path.md";
         assert_eq!(Link::parse(unterminated).render(), unterminated);
     }
 
-    /// C1: `parse_path_only` opts out of the `[[…]]` wikilink convention so a
+    /// `parse_path_only` opts out of the `[[…]]` wikilink convention so a
     /// frontmatter path field can hold a literal bracket-shaped string without
-    /// `Link::parse` reinterpreting it — the convention diaryx's own path-value
-    /// parser never had. `parse` is unchanged (still treats it as a wikilink).
+    /// `Link::parse` reinterpreting it — a convention diaryx's own path-value
+    /// parser does not have. `parse` treats it as a wikilink.
     #[test]
     fn wikilink_opt_out_keeps_bracket_literal_string() {
         let ordinary = Link::parse("[[notes/a.md]]");
@@ -1939,8 +1930,8 @@ mod tests {
         assert_eq!(piped.target, "[[notes/a.md|My Note]]");
 
         // Every other `parse` rule is unaffected: markdown links, bare paths,
-        // and angle-bracket handling (both C2's literal-bare and C3's
-        // balanced-paren splitting) all behave identically under the opt-out.
+        // and angle-bracket handling (both literal-bare and balanced-paren
+        // splitting) all behave identically under the opt-out.
         assert_eq!(
             Link::parse_path_only("[Design](docs/design.md)"),
             Link::parse("[Design](docs/design.md)")
@@ -2004,7 +1995,7 @@ mod tests {
         );
         assert_eq!(Notation::from_config_str("bare"), Some(Bare));
         assert_eq!(PathStyle::from_config_str("relative"), Some(Relative));
-        // Retired: a bare workspace-relative path is unspellable, because a bare
+        // A bare workspace-relative path is unspellable, because a bare
         // path is directory-relative and the two cannot both be true.
         assert_eq!(PathStyle::from_config_str("canonical"), None);
         assert_eq!(LinkStyle::default(), LinkStyle::MarkdownRoot);
@@ -2120,14 +2111,15 @@ mod tests {
 
     #[test]
     fn body_scan_reports_images_with_the_span_after_the_bang() {
-        // A move rewrote every link in a page and left its pictures behind,
-        // because twig parses `![…](…)` as an `image` node and the scan only
-        // asked for `link`s. Each image now comes back as a `BodyLink` whose
-        // span is the `[alt](target)` after the `!` — so slicing the span and
-        // rendering the link back replaces exactly what a link rewrite replaces,
-        // and the `!` cannot be lost — with an empty alt text kept rather than
-        // filtered as a labelless parse. A reference-style image, like a
-        // reference-style link, is not an inline construct and is skipped.
+        // twig parses `![…](…)` as an `image` node, not a `link`, so a scan
+        // that asked only for `link`s would have a move rewrite every link in
+        // a page and leave its pictures behind. Each image comes back as a
+        // `BodyLink` whose span is the `[alt](target)` after the `!` — so
+        // slicing the span and rendering the link back replaces exactly what a
+        // link rewrite replaces, and the `!` cannot be lost — with an empty
+        // alt text kept rather than filtered as a labelless parse. A
+        // reference-style image, like a reference-style link, is not an inline
+        // construct and is skipped.
         for ext in ["md", "dj"] {
             let path = Path::new("page").with_extension(ext);
             let body = "[The photo](attachments/photo.jpg)\n\
@@ -2164,9 +2156,10 @@ mod tests {
 
     #[test]
     fn a_label_holding_brackets_runs_to_the_bracket_that_balances_its_first() {
-        // A linked picture — `[![alt](pic.jpg)](url)` — was split at its first
-        // `]`, inside the image: the label came back `![alt` and the target
-        // `pic.jpg`, so rendering it again lost the outer `](url)`.
+        // A linked picture — `[![alt](pic.jpg)](url)` — must not be split at
+        // its first `]`, inside the image: the label would come back `![alt`
+        // and the target `pic.jpg`, so rendering it again would lose the outer
+        // `](url)`.
         let link = Link::parse("[![“His Hands”](p019-03.jpg)](https://youtu.be/RvZGS1QhOjA)");
         assert_eq!(link.label.as_deref(), Some("![“His Hands”](p019-03.jpg)"));
         assert_eq!(link.target, "https://youtu.be/RvZGS1QhOjA");
@@ -2478,11 +2471,8 @@ mod tests {
 
         /// Every style there is.
         ///
-        /// This list was once four of six. The two `Canonical` styles emitted a
-        /// bare *workspace*-relative path that [`resolve`] reads as
-        /// *directory*-relative, so they failed the law below — and they are
-        /// gone now rather than excused, which is why the strategy can name the
-        /// whole enum again. A style that cannot be read back is not a style.
+        /// The whole enum, with no exceptions to the law below: a style that
+        /// cannot be read back is not a style.
         fn round_tripping_style() -> impl Strategy<Value = LinkStyle> {
             prop::sample::select(vec![
                 LinkStyle::MarkdownRoot,
@@ -2498,8 +2488,7 @@ mod tests {
             /// does (`Link::parse` for the scalar, `resolve` for the path),
             /// must land on `to` again. The whole point of a style axis is
             /// that it changes how a reference is *spelled* and not what it
-            /// *means* — so this holds for every style, which is a claim the
-            /// enum only earned once the canonical pair was retired.
+            /// *means* — so this holds for every style.
             #[test]
             fn a_formatted_link_resolves_back_to_the_document_it_names(
                 from in doc_path(),
@@ -2521,10 +2510,10 @@ mod tests {
             /// The law a move rests on: **re-relativizing a link preserves its
             /// referent.** `mutate::rename` rewrites every outbound path link
             /// of a document it moves by resolving the old text against the old
-            /// location and re-rendering it against the new one
-            /// (`rename.rs:236`). That is only safe if the two resolve to the
-            /// same document — which is this, quantified over every pair of
-            /// locations a document could move between.
+            /// location and re-rendering it against the new one. That is only
+            /// safe if the two resolve to the same document — which is this,
+            /// quantified over every pair of locations a document could move
+            /// between.
             #[test]
             fn re_relativizing_a_link_preserves_the_document_it_names(
                 from in doc_path(),

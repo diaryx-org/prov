@@ -27,18 +27,17 @@
 //!
 //! # There is no `date` grouping
 //!
-//! An earlier form of this format spelled a date view `group: date`, a token
-//! that meant "the date chain" — and the chain itself (`date_of_document` →
-//! `created` → `updated`) was hardcoded in whichever program was reading.
-//! Here the chain is `first(date_of_document, created, updated)`, a
+//! A token that meant "the date chain" would leave the chain itself
+//! (`date_of_document` → `created` → `updated`) hardcoded in whichever program
+//! is reading. Here the chain is `first(date_of_document, created, updated)`, a
 //! declaration a workspace writes, and nothing in this crate knows the word
 //! "date". The date functions cut a value, not a declared type.
 //!
 //! # A view does not know the spine
 //!
-//! A view used to carry `under:`, a link whose subtree it walked. That made the
-//! view the one reader that knew the workspace has a shape. Now prov walks the
-//! spine once, for the census ([`crate::documents`]), and hands each document
+//! A view that named a subtree to walk would be the one reader that knows the
+//! workspace has a shape. Instead prov walks the spine once, for the census
+//! ([`crate::documents`]), and hands each document
 //! its ancestors as data — `doc.ancestors`, read by `under('Daily')` — so
 //! scope is a condition like any other and survives a move or a rename because
 //! the ancestry is recomputed on every run.
@@ -61,8 +60,8 @@ pub const VIEWS_KEY: &str = "views";
 /// The keys valid inside one `views.<name>` entry.
 pub const VIEW_KEYS: &[&str] = &["label", "icon", "where", "key"];
 
-/// The keys an earlier form of the format used, which a view no longer
-/// reads. An entry carrying any is diagnosed with its replacement (see
+/// The keys of the retired form of the format, which a view does not read. An
+/// entry carrying any is diagnosed with its replacement (see
 /// [`crate::legacy`]) rather than read half-way.
 pub const RETIRED_VIEW_KEYS: &[&str] = &["group", "by", "under", "nest"];
 

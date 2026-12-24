@@ -1,11 +1,9 @@
-//! The filesystem scratch helpers every test module in this workspace was
-//! writing out for itself.
+//! The filesystem scratch helpers this workspace's test modules share.
 //!
-//! Sixteen modules across six crates carried the same `tempdir`, and ten the
-//! same `write` — identical but for a name prefix, which is exactly the kind of
-//! duplication that drifts. When one copy learns to create a parent directory
-//! and the others do not, a test fails for a reason that has nothing to do with
-//! what it is testing.
+//! A copy of `tempdir` and `write` per module, identical but for a name
+//! prefix, is exactly the kind of duplication that drifts. When one copy
+//! learns to create a parent directory and the others do not, a test fails for
+//! a reason that has nothing to do with what it is testing.
 //!
 //! Deliberately dependency-free, and deliberately unaware of prov. It knows
 //! about directories and bytes; a helper that built a `Workspace` would have to
@@ -82,8 +80,7 @@ impl Drop for Scratch {
 /// Write `contents` to `rel` under `dir`, creating any directories on the way.
 ///
 /// Takes `impl AsRef<[u8]>` so a fixture can be written as a `&str` or as raw
-/// bytes without two functions; the callers that needed each were the reason
-/// there were two spellings of this to begin with.
+/// bytes without two functions.
 pub fn write(dir: &Path, rel: &str, contents: impl AsRef<[u8]>) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -1,12 +1,11 @@
 //! Directory-tree import — folding a folder hierarchy into the containment tree.
 //!
-//! This is the `mirror` strategy of `docs/init-adoption.md` (Phase 2): every
-//! directory that holds content becomes a containment **node** — its own
-//! `index`/`readme` document when one exists, otherwise a *synthesized*
-//! folder-note stub — and each content file is linked under its directory's
-//! node, each folder node under its parent's. Following the resulting links
-//! reproduces the filesystem, at the cost of minting an index document for every
-//! bare folder.
+//! This is the `mirror` strategy of `docs/init-adoption.md`: every directory
+//! that holds content becomes a containment **node** — its own `index`/`readme`
+//! document when one exists, otherwise a *synthesized* folder-note stub — and
+//! each content file is linked under its directory's node, each folder node
+//! under its parent's. Following the resulting links reproduces the filesystem,
+//! at the cost of minting an index document for every bare folder.
 //!
 //! The work splits in two so a caller can preview before it writes:
 //! [`Workspace::plan_mirror`] walks the tree and returns a [`StructurePlan`]

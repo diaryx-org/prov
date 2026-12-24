@@ -1,12 +1,11 @@
 //! `move_tree` — a directory moves, and every document under it is a mover.
 //!
 //! [`rename`](super::rename) is one document. A *book* — a folder note and the
-//! directory beneath it, its chapters, its `attachments/` — has no verb of its
-//! own without this one, so a consumer moved it as N renames: N censuses, N
-//! change sets, and between any two of them a workspace that was consistent
-//! but half-moved. Worse, each rename respelled the moved page's images for
-//! where the payload *was*, and the sidecar's own move later carried the
-//! payload away from under every one of them.
+//! directory beneath it, its chapters, its `attachments/` — moved as N renames
+//! would be N censuses, N change sets, and between any two of them a workspace
+//! that is consistent but half-moved. Worse, each rename would respell the
+//! moved page's images for where the payload *was*, and the sidecar's own move
+//! would later carry the payload away from under every one of them.
 //!
 //! Here the whole directory is one change set: the inbound half is one census
 //! folded over every path under it, each document's own links are
@@ -374,8 +373,8 @@ mod tests {
     use prov_graph::index::IdIndex;
     use prov_graph::link::LinkStyle;
 
-    /// The task's repro: a book `a/` — a folder note, a chapter, and a picture
-    /// both pages embed — beside a second book `b/`.
+    /// A book `a/` — a folder note, a chapter, and a picture both pages embed —
+    /// beside a second book `b/`.
     fn book(tag: &str) -> prov_testkit::Scratch {
         let dir = tempdir(tag);
         write(
@@ -412,10 +411,10 @@ mod tests {
     #[test]
     fn a_book_moves_by_one_call_with_every_image_resolving() {
         // docs/tasks/closed/a-directory-moves-one-document-at-a-time.md. Moved as N
-        // renames, steps 1 and 2 respelled each page's image for where the
-        // payload was, and step 3 carried the payload away from under both.
-        // Moved as one, every page still has its picture, spelled — like
-        // every other link a mover holds — in the workspace's path style,
+        // renames, the pages' moves would respell each image for where the
+        // payload was, and the sidecar's would carry the payload away from
+        // under both. Moved as one, every page still has its picture, spelled —
+        // like every other link a mover holds — in the workspace's path style,
         // root-absolute by default; the relative-style case is beside this.
         let dir = book("move-tree-book");
         block_on(ws(&dir).move_tree(Path::new("a"), Path::new("b/a"))).unwrap();
@@ -639,8 +638,9 @@ mod tests {
     #[test]
     fn a_tree_move_carries_a_specimen_payload_byte_for_byte() {
         // A specimen's payload is a `.md` prov could read, so the opacity test
-        // let it through to be maintained, and its relative link was respelled
-        // for the new directory — rewriting the bytes its sidecar pins.
+        // alone would let it through to be maintained, and its relative link
+        // would be respelled for the new directory — rewriting the bytes its
+        // sidecar pins.
         let dir = tempdir("move-tree-specimen");
         write(
             &dir,

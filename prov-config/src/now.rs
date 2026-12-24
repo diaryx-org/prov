@@ -1,9 +1,8 @@
 //! A reading of the caller's clock, and what a stamped field is written from.
 //!
 //! prov has no clock (DESIGN §2): the program driving it reads the time and
-//! hands it over, and prov writes it. What it handed over used to be one RFC
-//! 3339 instant, written verbatim into whichever field is stamped. That is the
-//! right value for a field prov reads back — the last-edit instant a
+//! hands it over, and prov writes it. An RFC 3339 instant, written verbatim, is
+//! the right value for a field prov reads back — the last-edit instant a
 //! confirmation is judged against — and the wrong one for a field a person
 //! reads and may correct: a journal's `created: 2026-09-28` is a calendar date
 //! on the writer's wall, and the UTC instant of the same moment can be a
@@ -14,7 +13,7 @@
 //! clock it was read from, which is what a caller has and prov does not; and a
 //! stamped field declared `type: date` is written as the date on that clock
 //! ([`WorkspaceConfig::stamp_value`](crate::WorkspaceConfig::stamp_value)).
-//! Every other stamped field is written the instant, as it always was.
+//! Every other stamped field is written the instant.
 
 use fig::ExtKind;
 use fig_schema::FieldType;
@@ -24,12 +23,11 @@ use crate::config::FieldSpec;
 /// The time a stamp is written from: an instant, and the UTC offset of the
 /// wall clock it was read on.
 ///
-/// The instant is RFC 3339 and is written as given, so a caller keeps the
-/// spelling it has always written (prov's own CLI: UTC, six fractional digits,
-/// fixed width). The offset is minutes east of UTC — `-360` for Mountain
-/// Daylight Time — and is what a `type: date` stamp's day is read on. A caller
-/// that cannot know its offset says [`utc`](Self::utc), and a date stamp is
-/// then the UTC date.
+/// The instant is RFC 3339 and is written as given, so a caller keeps its own
+/// spelling (prov's own CLI: UTC, six fractional digits, fixed width). The
+/// offset is minutes east of UTC — `-360` for Mountain Daylight Time — and is
+/// what a `type: date` stamp's day is read on. A caller that cannot know its
+/// offset says [`utc`](Self::utc), and a date stamp is then the UTC date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Now {
     instant: String,

@@ -34,8 +34,7 @@ pub(crate) struct Ctx {
     pub(crate) registry: Option<PathBuf>,
     /// The workspace node (`prov.yaml`) found by convention, relative to
     /// `root_dir`, if any — the one document a timestamp stamp must never land
-    /// in, because its `updated` key is the *name* of the field and not a
-    /// value of it.
+    /// in, because its keys are settings and not metadata about a document.
     pub(crate) node: Option<PathBuf>,
     /// The effective workspace config (root frontmatter overlaid by the linked
     /// config document, over defaults).
@@ -76,9 +75,8 @@ impl From<prov::Discovered> for Ctx {
 /// is a mutation that may — because the reference style registers, or the
 /// identity policy is eager — and so makes sure a registry exists *before* the
 /// workspace is built over it, since a route's synthesized nodes are `create`d
-/// and mint on the same terms as the leaf. That precondition used to be a
-/// comment at each call site; here it is one line, and a verb that opens the
-/// wrong way is the only way to get it wrong.
+/// and mint on the same terms as the leaf. That precondition is one line here,
+/// and a verb that opens the wrong way is the only way to get it wrong.
 ///
 /// [`Session::commit`] is the end: the identity changes a mutation made, landed
 /// according to the workspace's storage mode.
@@ -232,10 +230,10 @@ pub(crate) fn workspace_around(dir: &Path) -> Option<Ctx> {
 /// These are exactly the whole-file stores `check` holds to the whole-file
 /// rule, plus the node, and they are enumerated here for the opposite reason:
 /// a timestamp is a claim about *content*, and stamping one into a store
-/// corrupts it. The node's `updated:` key names the field, so a stamp there
-/// overwrites the name with a value; the registry is a record store prov
-/// re-lays-out from its own shape. A reified vocabulary is content — an index
-/// node with term documents under it — and is not listed.
+/// corrupts it. The node's keys are settings, so a stamp there would write an
+/// instant among them; the registry is a record store prov re-lays-out from its
+/// own shape. A reified vocabulary is content — an index node with term
+/// documents under it — and is not listed.
 pub(crate) fn machinery(
     ctx: &Ctx,
     ws: &Workspace<StdFs, Minter, FileIndex>,
@@ -320,11 +318,11 @@ fn persist(ctx: &Ctx, ws: &mut Workspace<StdFs, Minter, FileIndex>) -> Result<()
 /// *value*, not by which flag it was passed to.
 ///
 /// This mirrors the library's [`Addressing`](prov::Addressing) (`Path`/`Id`/
-/// `Alias`) and its `Link::parse`, which have always disambiguated a target by its
-/// own syntax. The CLI briefly did it with flag names instead (`--in-path` vs
-/// `--in-title`), which cost a flag per mode per argument and could only ever be
-/// afforded on *one* argument — the parent — leaving every subject path-only. A
-/// grammar costs one flag total and works in every slot, including subjects.
+/// `Alias`) and its `Link::parse`, which disambiguate a target by its own
+/// syntax. Doing it with flag names instead (`--in-path` vs `--in-title`) would
+/// cost a flag per mode per argument and could only ever be afforded on *one*
+/// argument — the parent — leaving every subject path-only. A grammar costs one
+/// flag total and works in every slot, including subjects.
 ///
 /// The spellings are chosen so a bare path stays a bare path: `id:` is the
 /// library's own [`ID_SCHEME`](prov::link::ID_SCHEME), and `@` is not legal at

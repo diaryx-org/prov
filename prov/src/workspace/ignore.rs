@@ -16,14 +16,10 @@
 //!
 //! ## What this is not
 //!
-//! It writes nothing and knows no tool's file format. prov once maintained a
-//! marker-fenced region of a [historica](https://crates.io/crates/historica)
-//! store's `history/skipped.txt`, reconciling its own rules against the
-//! person's hand-written ones and against the paths that store was already
-//! tracking. That coupling is gone: prov states the difference its graph
-//! implies, once, and whichever tool consumes it owns the merge — which rules
-//! it already holds, which of its own it keeps, and what a rule means for a
-//! file it has recorded before.
+//! It writes nothing and knows no tool's file format. prov states the
+//! difference its graph implies, once, and whichever tool consumes it owns the
+//! merge — which rules it already holds, which of its own it keeps, and what a
+//! rule means for a file it has recorded before.
 //!
 //! ## The rendering
 //!

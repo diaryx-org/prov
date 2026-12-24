@@ -33,8 +33,8 @@
 //! complementary: the memo saves the second read, this saves the price of
 //! the first.
 //!
-//! A graph built without a hook behaves exactly as before; the default is
-//! no notice, and `std::fs` has no use for one.
+//! A graph built without a hook gives no notice, which is the default:
+//! `std::fs` has no use for one.
 //!
 //! [`ReadStorage`]: crate::fs::ReadStorage
 

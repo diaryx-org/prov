@@ -1,12 +1,12 @@
 //! A structural command that refuses leaves the workspace as it found it.
 //!
 //! Each verb here is a write preceded by checks, and the checks have to come
-//! first. `mv --in missing.md` used to move the file and only then find that
-//! its new parent did not exist, leaving the document at its new path without
-//! the parent it was moved to join; a `-p` route used to be built before the
-//! command found out it would refuse, leaving index nodes nobody asked for.
-//! Every test snapshots the whole tree, runs a command that must refuse, and
-//! asserts the tree is byte-for-byte what it was.
+//! first. `mv --in missing.md` must find that the new parent does not exist
+//! before it moves the file, or the document is left at its new path without
+//! the parent it was moved to join; a `-p` route must not be built before the
+//! command finds out it would refuse, or it leaves index nodes nobody asked
+//! for. Every test snapshots the whole tree, runs a command that must refuse,
+//! and asserts the tree is byte-for-byte what it was.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -216,9 +216,8 @@ fn id_of(dir: &Path, path: &str) -> String {
 
 #[test]
 fn reparent_dry_run_writes_nothing_for_any_parent() {
-    // A route `--in` only ever printed its plan; a path or an id went on to
-    // reparent and commit, dry run or not. Every spelling of the parent is a
-    // preview, and the preview still says what the reparent would do.
+    // Every spelling of the parent is a preview, and the preview still says
+    // what the reparent would do.
     let dir = workspace("reparent-dry-run");
     ok(&dir, &["new", "B", "--in", "index.md"]);
     let b = id_of(&dir, "b.md");
@@ -256,8 +255,8 @@ fn new_dry_run_writes_nothing_for_any_parent() {
 
 #[test]
 fn reparent_dry_run_through_a_route_refuses_what_the_reparent_would() {
-    // A route `--in` used to print its plan and stop, so a dry run through a
-    // route reported success for a reparent the real run refuses.
+    // A dry run through a route must not print its plan and report success for
+    // a reparent the real run refuses.
     let dir = workspace("reparent-dry-run-route");
     for args in [
         // A cycle through a route that resolves whole.
@@ -336,8 +335,8 @@ fn new_dry_run_through_a_filing_entry_refuses_what_the_create_would() {
 
 #[test]
 fn attach_refused_by_the_library_builds_no_route() {
-    // These refusals are made inside the library's attach, which used to be
-    // reached only once the route had built its nodes.
+    // These refusals are the library's own, and must be asked before the route
+    // builds its nodes.
     let dir = workspace("attach-library");
     std::fs::write(dir.join("photo.png"), b"png").unwrap();
     ok(&dir, &["attach", "photo.png", "--in", "index.md"]);

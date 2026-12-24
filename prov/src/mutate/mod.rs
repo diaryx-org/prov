@@ -57,8 +57,9 @@
 //! - `duplicate` — a shallow copy as a fresh sibling.
 //! - `gather` — attachment sidecars into one manifest over a directory of
 //!   their payloads, and `scatter`, a manifest back into sidecars.
-//! - `convert` — the re-spellings that move no document: a link's style, and a
-//!   metadata block's language or embedding shape.
+//! - `convert` — a document restated in a different spelling: a link's style, a
+//!   metadata block's language or embedding shape, or the body's grammar (the
+//!   one that renames the file).
 //! - `save` — a content edit's own bookkeeping (the `content_hash` and
 //!   `updated` stamps), landed either with the caller's new text in one write
 //!   or reconciled afterward against what is already on disk.

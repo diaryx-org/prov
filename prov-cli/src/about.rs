@@ -138,8 +138,9 @@ pub(crate) fn refresh_about(root_dir: &Path) -> Result<(), AnyError> {
         return Ok(());
     }
     // `structure` → `off`: the page and its pointer go. Safe to delete outright
-    // and deliberately *not* routed to the recycle bin — the page is derived, so
-    // there is nothing to recover that regenerating would not reproduce.
+    // and deliberately *not* recorded in the deletion log — the page is
+    // derived, so there is nothing to recover that regenerating would not
+    // reproduce.
     match block_on(session.ws.remove_about(&session.ctx.root_doc)) {
         Ok(Some(path)) => eprintln!("removed {} (about is off)", path.display()),
         Ok(None) => {}

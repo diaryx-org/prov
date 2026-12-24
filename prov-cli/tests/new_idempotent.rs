@@ -1,5 +1,5 @@
 //! `prov new … -p` — idempotent creation. `-p` completes the `mkdir -p` analogy:
-//! it already synthesizes missing route segments; now an already-existing leaf (a
+//! it synthesizes missing route segments, and an already-existing leaf (a
 //! same-titled child) is a no-op rather than an error, so a recurring-entry
 //! workflow (a daily-note cron) can re-run the same command safely.
 

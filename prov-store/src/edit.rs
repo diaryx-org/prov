@@ -219,11 +219,11 @@ pub fn key_path(dotted: &str) -> Result<Address> {
 /// `04`, an all-digit id — so its presence is the evidence that the author meant
 /// text. A lone `0` and a fraction's `0.5` are canonical and still type.
 ///
-/// This is the general form of a hazard callers have been dodging one at a time:
-/// [`identity`](prov_graph::identity) warns that an id may be all digits, and
-/// prov-cli stamps ids as explicit string scalars to route around this function.
-/// Those call sites are still right to be explicit — a value that must *never*
-/// be typed should not depend on inference — but the trap is no longer here.
+/// This is the general form of a hazard: [`identity`](prov_graph::identity)
+/// warns that an id may be all digits, and prov-cli stamps ids as explicit
+/// string scalars rather than through this function. Those call sites are right
+/// to be explicit — a value that must *never* be typed should not depend on
+/// inference.
 pub fn infer_scalar(s: &str) -> fig::Value {
     match s {
         "true" => fig::Value::Bool(true),
@@ -248,9 +248,9 @@ pub fn infer_scalar(s: &str) -> fig::Value {
 ///
 /// The list form is what a person writes for a list-valued field —
 /// `prov set note.md audience '[public]'` — and storing it as the string
-/// `"[public]"` gave the field a value no reader of it takes for a list. An
-/// item in quotes (`["a, b", 'c']`) is that text exactly, which is also how to
-/// keep an item from being typed. A value with a bracket inside it
+/// `"[public]"` would give the field a value no reader of it takes for a list.
+/// An item in quotes (`["a, b", 'c']`) is that text exactly, which is also how
+/// to keep an item from being typed. A value with a bracket inside it
 /// (`[[alias]]`, `[a, [b]]`) is not a flat list and stays a string, so a
 /// wikilink set as a value is still a wikilink.
 pub fn infer_value(s: &str) -> fig::Value {
@@ -351,18 +351,8 @@ pub fn set_in_text(
 /// readable — the layout, comments and key order around it preserved — even when
 /// nothing along the path existed before.
 ///
-/// It was not always one splice. Through fig 2.5.2 a block value spliced into
-/// auto-created ancestors came out corrupt *and reported success*: `a: {b: - x}`,
-/// which re-reads as a string rather than a list. So this function used to write
-/// the value, re-parse the document, compare the value's **kind** at the path,
-/// and on a mismatch fall back to writing one scalar leaf at a time, then prune
-/// whatever keys the old subtree had and the new one did not.
-///
-/// fig 2.5.3 removed the need for all of it: ancestors are seeded as block, and
-/// a splice that cannot be satisfied — into an existing *flow* container — is an
-/// `Err` instead of a quiet rewrite. There is no shape the leaf-by-leaf path can
-/// write that the direct one cannot, so the fallback had nothing left to catch,
-/// and the pruning went with it because a direct set replaces the node whole.
+/// A splice that cannot be satisfied — into an existing *flow* container — is
+/// an `Err` rather than a quiet rewrite.
 ///
 /// The write is an **upsert of the whole subtree**: keys the document carries
 /// under `dotted` that `value` does not are removed, so replacing a mapping
@@ -581,7 +571,7 @@ mod tests {
     fn removing_the_last_item_of_a_block_list_leaves_an_empty_list() {
         // fig empties a flow list, a JSON array and a TOML array to `[]`, but
         // a block list to `contents:` with nothing under it — a null, not a
-        // list. Every shape now ends the same way.
+        // list. Every shape has to end the same way.
         for (name, text, want) in [
             (
                 "x.md",
@@ -680,8 +670,8 @@ mod tests {
 
     #[test]
     fn zero_padding_survives_inference() {
-        // `prov set <doc> title 08` on a month index used to write `title: 8`,
-        // silently breaking the route that addressed it as "08" — and there was
+        // `prov set <doc> title 08` on a month index must not write `title: 8`:
+        // that would silently break the route that addresses it as "08", with
         // no way to spell the string back. Padding means the author meant text.
         assert_eq!(infer_scalar("08"), fig::Value::Str("08".into()));
         assert_eq!(infer_scalar("007"), fig::Value::Str("007".into()));
@@ -776,10 +766,8 @@ mod tests {
         assert!(out.contains("# workspace registry"), "comment lost: {out}");
     }
 
-    /// **The regression this function exists for.** Setting a mapping at a path
-    /// whose ancestors are absent used to fail outright: fig creates missing
-    /// ancestors as inline flow, and the block-rendered YAML mapping spliced
-    /// into that flow did not re-parse.
+    /// A mapping lands at a path whose ancestors are absent: fig creates them
+    /// as block containers, so the block-rendered mapping re-parses in place.
     #[test]
     fn a_mapping_lands_at_a_path_whose_ancestors_do_not_exist_yet() {
         let text = "title: prov config\nspec: 1\n";
@@ -941,12 +929,10 @@ mod tests {
         assert_eq!(terms.len(), 2, "{out}");
     }
 
-    /// A list at a depth that does not exist yet. This was the shape that broke
-    /// worst before fig 2.5.3 — the ancestors were created as flow, the sequence
-    /// was spliced in as `nested: {terms: - public}`, and it re-read as the
-    /// *string* `"- public"`. prov detected that by re-parsing and refused the
-    /// write. Now the ancestors are block and the list is a list, so the assert
-    /// is on the value rather than on an error message.
+    /// A list at a depth that does not exist yet. Were the ancestors created as
+    /// flow, the sequence would be spliced in as `nested: {terms: - public}`
+    /// and re-read as the *string* `"- public"`, so the assert is on the value
+    /// read back rather than on the write succeeding.
     #[test]
     fn a_sequence_lands_as_a_sequence_at_a_path_with_no_parent_block() {
         let text = "title: t\n";
@@ -975,9 +961,8 @@ mod tests {
     }
 
     /// The other half of the same promise: a mapping written over an existing
-    /// one **replaces** it. prov used to guarantee this by diffing the old
-    /// subtree against the new leaves and unsetting the difference; now it rests
-    /// on fig's splice replacing the node whole, which is worth pinning.
+    /// one **replaces** it. This rests on fig's splice replacing the node
+    /// whole, which is worth pinning.
     #[test]
     fn writing_a_mapping_replaces_the_subtree_rather_than_merging_into_it() {
         let text = "title: t\na:\n  keep: 1\n  stale: 9\n  gone:\n    deeper: 2\n";

@@ -383,7 +383,7 @@ fn a_nested_workspace_is_judged_by_its_own_graph() {
 }
 
 /// A directory with a node that will not open is no workspace this list can
-/// ask, and is walked as any other directory was.
+/// ask, and is walked as any other directory is.
 #[test]
 fn a_nested_node_that_will_not_open_is_walked_as_before() {
     let dir = tempdir("nested-broken");

@@ -27,11 +27,10 @@ use crate::{AnyError, CmdResult};
 /// nodes are built only by [`apply_placement`].
 ///
 /// The two halves are separate so that a command can find every reason it
-/// would refuse between them. A `-p` route used to be built as it was
-/// resolved, so a command that then refused — a leaf collision in `new`, a
-/// missing payload in `attach`, a cycle in `reparent` — left index nodes
-/// nobody had asked for; and `mv --in` moved the file before it resolved its
-/// parent at all.
+/// would refuse between them. Building a `-p` route as it is resolved would
+/// leave index nodes nobody asked for behind a command that then refuses — a
+/// leaf collision in `new`, a missing payload in `attach`, a cycle in
+/// `reparent`.
 enum Placement {
     /// A parent that already exists: a path, an id, or a route that resolved
     /// whole.
@@ -82,13 +81,13 @@ impl Placement {
     }
 }
 
-/// Resolve a `--in DOC` / `--under ROUTE` placement to the parent document it
-/// names, writing nothing. A `--dry-run` prints the route's plan here and
+/// Resolve an `--in` placement — a document or a route — to the parent document
+/// it names, writing nothing. A `--dry-run` prints the route's plan here and
 /// still hands back the placement — as if `-p` had been given, since the
-/// preview is of what `-p` would build — so the caller makes every refusal
-/// the real run would make before saying what it would do. It used to stop
-/// once the plan was printed, so a dry run through a route reported success
-/// for a command the real run refuses.
+/// preview is of what `-p` would build — so the caller makes every refusal the
+/// real run would make before saying what it would do. Stopping once the plan
+/// is printed would have a dry run through a route report success for a command
+/// the real run refuses.
 ///
 /// Shared by `new`, `attach`, `reparent`, and `mv`, because a route is only
 /// ever another way to *name* a parent — never a different kind of operation.
@@ -388,7 +387,7 @@ pub(crate) fn cmd_new(args: NewArgs) -> CmdResult {
     // document (same title) is a no-op — `mkdir -p` for the leaf, completing the
     // route-parent `-p` above, so a daily-note cron can re-run the same command.
     // A path held by a *different*-titled document is a real collision and still
-    // errors. Without `-p`, an existing leaf errors as before (via `create`).
+    // errors. Without `-p`, an existing leaf is refused below.
     if parents && session.ws.fs_path(&path).exists() {
         let (_, existing) = load(&session.ws.fs_path(&path))?;
         if existing.meta.get("title").and_then(Value::as_str) != Some(title) {
@@ -599,11 +598,10 @@ pub(crate) fn cmd_attach(args: AttachArgs) -> CmdResult {
         None => Placement::Exists(session.ctx.root_doc.clone()),
         Some(t) => plan_placement(&session, t, parents, layout, false)?,
     };
-    // The library's own refusals of the payload, asked before the placement
-    // builds anything: an attach it refuses — a payload already attached, a
-    // prov document without `--opaque`, a file where a manifest wants a
-    // directory — used to be found only once a route had built its nodes.
-    // (`--all` attaches what it finds, reporting each refusal and going on.)
+    // The library's own refusals of the payload — already attached, a prov
+    // document without `--opaque`, a file where a manifest wants a directory —
+    // asked before the placement builds anything. (`--all` attaches what it
+    // finds, reporting each refusal and going on.)
     if let Some(payload_rel) = &payload_rel {
         if manifest {
             block_on(session.ws.check_attach_manifest(payload_rel))?;
@@ -755,9 +753,9 @@ pub(crate) fn cmd_mv(
     layout: Layout,
 ) -> CmdResult {
     let from_resolved = resolve_target(from)?;
-    // `rename` mints nothing, but `--under -p` synthesizes nodes with `create`,
-    // which does — so a registry has to exist before the route runs, exactly as in
-    // `new`/`reparent`. Plain `mv` skips this and stays as cheap as it was.
+    // `rename` mints nothing, but `--in -p` synthesizes nodes with `create`,
+    // which does — so a registry has to exist before the route runs, exactly as
+    // in `new`/`reparent`. Plain `mv` skips this and stays cheap.
     let mut session = if in_target.is_some() {
         Session::open_for_mutation()?
     } else {
@@ -767,11 +765,11 @@ pub(crate) fn cmd_mv(
     let to_rel = ws_rel(&session.ctx, to)?;
 
     // The parent is resolved, and the reparent's own refusals asked, before
-    // the rename: a move refused for its parent must not have moved the file.
-    // It used to be the other way round, which left a document at its new
-    // path without the parent it was moved to join. The reparent is asked of
-    // `from` — the path it holds until the rename — since the rename carries
-    // every link that decides whether it would refuse.
+    // the rename: a move refused for its parent must not have moved the file,
+    // which would leave a document at its new path without the parent it was
+    // moved to join. The reparent is asked of `from` — the path it holds until
+    // the rename — since the rename carries every link that decides whether it
+    // would refuse.
     let placement = match in_target {
         Some(target) => {
             let placement = plan_placement(&session, target, parents, layout, false)?;
@@ -836,9 +834,7 @@ pub(crate) fn cmd_reparent(
     // first, while nothing has been built.
     placement.check_reparent(&session, &path_rel)?;
     // The preview is made here, after the refusals and before the first
-    // write, however the parent was named. A path or an id used to fall
-    // through to the reparent and commit it; a route used to stop once its
-    // plan was printed, before the refusals.
+    // write, however the parent was named.
     if dry_run {
         eprintln!(
             "would reparent {} -> in {}",

@@ -27,8 +27,7 @@ use crate::link::{self, Link};
 
 /// The directories a graph's walks never index titles inside.
 ///
-/// Empty by default: a bare graph parks nothing, exactly as before the type
-/// existed.
+/// Empty by default: a bare graph parks nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Parking {
     /// Workspace-relative directories parked outright, whatever a walk starts

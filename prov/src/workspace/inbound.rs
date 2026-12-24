@@ -40,8 +40,8 @@
 //!   index, and that is the census's question to answer again. A set that
 //!   fails drops it too, since forgetting is never wrong.
 //!   ([`plan_inbound`](super::Workspace::plan_inbound) says each case.)
-//!   Before this, every create and every move dropped it, so a page's first
-//!   child in diaryx — a move, then a create — was a census every time.
+//!   Dropping it on every create and every move instead would make a page's
+//!   first child in diaryx — a move, then a create — a census every time.
 //! - **Writes prov did not make** — a consumer editing through its own
 //!   filesystem handle, a sync bringing another device's edits in — are found
 //!   by *stat*, not by being told. The index remembers each document's
@@ -59,8 +59,7 @@
 //! miss is one relabel or one retarget, which `check` reports as a stale
 //! label or a broken link and `fix` repairs; the change set's expectations
 //! still refuse to overwrite the racing edit itself. A backend that reports
-//! no modification time at all gets no index, and pays the census each time
-//! as before.
+//! no modification time at all gets no index, and pays the census each time.
 //!
 //! ## Why the census builds it
 //!
@@ -386,8 +385,8 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     ///
     /// For a consumer that can spend the census off the path a person waits
     /// on — diaryx asks for it on its worker once a library has opened, so a
-    /// page's first child, a move, no longer reads the whole library. It is
-    /// never needed for a right answer: an ask without it runs the census.
+    /// page's first child, a move, does not read the whole library. It is never
+    /// needed for a right answer: an ask without it runs the census.
     pub async fn warm_inbound(&self, anchor: &Path) -> Result<()> {
         let anchor = link::normalize(anchor);
         self.inbound_sources_of(&anchor, &Moves::one(&anchor, &anchor), Form::Any)
@@ -482,10 +481,10 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// it; a document written gets the edges its staged bytes declare; a
     /// document nothing reached before is taken in when a spanning entry the
     /// set wrote reaches it, or it was one the index knew to be absent. What
-    /// it cannot account for drops the index, as before: a removal, a copy, a
-    /// file moved that it does not know, a spanning entry taken away from a
-    /// document still there, one added to a document it has not read, or a
-    /// spanning id that has come to resolve somewhere the moves do not say.
+    /// it cannot account for drops the index: a removal, a copy, a file moved
+    /// that it does not know, a spanning entry taken away from a document still
+    /// there, one added to a document it has not read, or a spanning id that
+    /// has come to resolve somewhere the moves do not say.
     pub(crate) fn plan_inbound(&self, cs: &ChangeSet, registry: Option<&Path>) -> InboundPlan {
         let guard = lock(&self.inbound);
         let Some(index) = guard.as_ref() else {
@@ -811,8 +810,8 @@ mod tests {
         );
     }
 
-    /// The task's done state: a second retitle on an unchanged workspace
-    /// reads no document it does not write.
+    /// A second retitle on an unchanged workspace reads no document it does not
+    /// write.
     #[test]
     fn a_second_retitle_reads_only_what_it_writes() {
         let dir = tree("second-retitle");
@@ -1036,9 +1035,9 @@ mod tests {
         assert!(read(&dir, "late.md").contains("[C three](c.md)"));
     }
 
-    /// A structural change through prov — a new child — drops the index, and
-    /// the next ask censuses it in; a content save through prov updates the
-    /// saved document's edges in place.
+    /// A structural change through prov — a new child — is taken into the
+    /// index; a content save through prov updates the saved document's edges in
+    /// place.
     #[test]
     fn writes_through_prov_are_seen() {
         let dir = tree("create");

@@ -22,9 +22,9 @@ pub(crate) fn cmd_tree(root: Option<&Path>, follow: Option<usize>, unverified: b
         Some(r) => ws_rel(&session.ctx, r)?,
         None => session.ctx.root_doc.clone(),
     };
-    // Without `--follow` this is the single-workspace walk it always was, byte
-    // for byte: `descend` under a resolver would give the same shape, but the
-    // unfollowed path should not pay for a peer map it never consults.
+    // Without `--follow` this is the plain single-workspace walk: `descend`
+    // under a resolver would give the same shape, but the unfollowed path
+    // should not pay for a peer map it never consults.
     let Some(depth) = follow else {
         let node = block_on(session.ws.tree(&root))?;
         let mut out = BufWriter::new(io::stdout().lock());
@@ -67,8 +67,8 @@ pub(crate) fn trust(unverified: bool) -> prov::Trust {
 /// box-drawing connectors.
 ///
 /// Written to `out`, buffered by the caller: a tree is a line per document,
-/// and stdout flushes at every newline, so printing it directly was a write
-/// call per document.
+/// and stdout flushes at every newline, so printing it directly would be a
+/// write call per document.
 fn print_node(
     out: &mut impl Write,
     node: &Node,

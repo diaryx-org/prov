@@ -1,7 +1,7 @@
 //! The link work a walk does for each document, done ahead of it.
 //!
 //! The census walk visits documents in an order its findings depend on, so it
-//! runs on one thread. Most of what it did per document, though, depends on
+//! runs on one thread. Most of the work per document, though, depends on
 //! nothing but that document and the workspace's settings: which of its
 //! metadata fields are links, what each link says, and where it points before
 //! anything is asked of the filesystem or the id index. That is [`Prepared`],

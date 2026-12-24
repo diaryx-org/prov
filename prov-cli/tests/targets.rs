@@ -3,12 +3,12 @@
 //!
 //! A document argument says how it addresses its target in the *value* — a bare
 //! path, `@` for a route of titles, `id:` for a registry handle — mirroring the
-//! library's `Addressing::{Path, Id, Alias}` and `Link::parse`, which have always
-//! disambiguated by syntax. These tests exist because the grammar replaced a
-//! flag-per-mode design (`--in-path` / `--in-title`) whose failure was *silent*:
-//! a path handed to the route flag resolved several segments before dying, since
-//! a route and a path are spelled alike. Under a grammar that class of confusion
-//! is not caught — it is unrepresentable, which is the point worth pinning.
+//! library's `Addressing::{Path, Id, Alias}` and `Link::parse`, which
+//! disambiguate by syntax. The failure of a flag-per-mode design (`--in-path` /
+//! `--in-title`) is *silent*: a path handed to the route flag resolves several
+//! segments before dying, since a route and a path are spelled alike. Under a
+//! grammar that class of confusion is not caught — it is unrepresentable, which
+//! is the point worth pinning.
 
 use std::path::Path;
 use std::process::Command;
@@ -25,8 +25,9 @@ fn run(dir: &Path, args: &[&str]) -> (bool, String) {
 }
 
 /// A date-nested journal: each index's title mirrors its own directory's name
-/// (`2026` in `2026/`, `07` in `07/`) — the shape that made a path and a route
-/// indistinguishable under the old flag pair, and the shape routes exist for.
+/// (`2026` in `2026/`, `07` in `07/`) — the shape that would make a path and a
+/// route indistinguishable under a pair of flags, and the shape routes exist
+/// for.
 fn journal(tag: &str) -> prov_testkit::Scratch {
     let dir = prov_testkit::scratch("targets", tag);
     run(&dir, &["init", "--yes"]);
@@ -37,8 +38,8 @@ fn journal(tag: &str) -> prov_testkit::Scratch {
 
 #[test]
 fn a_route_and_a_path_name_the_same_parent_and_cannot_be_confused() {
-    // The two spellings are now distinguished by the value itself, so the old
-    // failure — a path silently walking as a route — has no way to occur.
+    // The two spellings are distinguished by the value itself, so a path has no
+    // way to walk silently as a route.
     let dir = journal("equivalence");
     let (ok, out) = run(&dir, &["new", "By Route", "--in", "@Daily/2026/07"]);
     assert!(ok, "{out}");
@@ -61,9 +62,9 @@ fn a_route_and_a_path_name_the_same_parent_and_cannot_be_confused() {
 #[test]
 fn a_subject_can_be_addressed_by_route_not_only_a_parent() {
     // The whole reason for the grammar: under flag-per-mode only the *parent*
-    // could be named semantically, because only it had a flag to spare. A subject
-    // positional has no flag, so it was path-only — backwards, since the subject
-    // is what you know by meaning.
+    // could be named semantically, because only it has a flag to spare. A
+    // subject positional has no flag, so it would be path-only — backwards,
+    // since the subject is what you know by meaning.
     let dir = journal("subject-route");
     let (ok, out) = run(&dir, &["show", "@Daily/2026/07"]);
     assert!(ok, "{out}");
@@ -99,11 +100,9 @@ fn a_subject_can_be_addressed_by_id() {
 
 #[test]
 fn resolve_accepts_every_id_spelling_a_subject_does() {
-    // `resolve` once stripped only the current `id:` scheme by hand, so the
-    // legacy `colophon:` spelling — which every subject slot accepts through
-    // the shared target grammar — reached the registry with its scheme still on
-    // and was reported as not registered. `resolve` also takes a bare id, which
-    // no other slot can (a bare string there is a path).
+    // `resolve` accepts the legacy `colophon:` spelling beside `id:`, as every
+    // subject slot does through the shared target grammar. `resolve` also takes
+    // a bare id, which no other slot can (a bare string there is a path).
     let dir = journal("resolve-spellings");
     let (ok, out) = run(&dir, &["id", "daily/2026/07/2026-07-14.md"]);
     assert!(ok, "{out}");
@@ -132,9 +131,8 @@ fn resolve_accepts_every_id_spelling_a_subject_does() {
 #[test]
 fn a_bare_path_needs_no_workspace() {
     // Root discovery is lazy: `show`/`meta`/`get`/`body` read a *file*, and only
-    // @ and id: make the argument mean a *node*. Losing that would have made every
-    // read command require a workspace, which is a real regression the grammar
-    // must not smuggle in.
+    // @ and id: make the argument mean a *node*. Losing that would make every
+    // read command require a workspace, which the grammar must not smuggle in.
     let dir = prov_testkit::scratch("targets", "loose");
     std::fs::write(dir.join("loose.md"), "---\ntitle: Loose\n---\nbody\n").unwrap();
     // No `init` — there is no workspace here at all.

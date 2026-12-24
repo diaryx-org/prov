@@ -223,10 +223,9 @@ fn an_arc_wrapped_storage_backend_is_itself_storage() {
 
 #[test]
 fn a_borrowed_backend_can_build_a_workspace_and_is_still_usable_afterward() {
-    // The motivating use case from the migration this blanket impl exists
-    // for: a caller holds an owned backend and wants to lend it to a
-    // temporary `Workspace` without moving it or wrapping it in an `Arc` it
-    // doesn't otherwise need.
+    // The use case this blanket impl exists for: a caller holds an owned
+    // backend and wants to lend it to a temporary `Workspace` without moving it
+    // or wrapping it in an `Arc` it doesn't otherwise need.
     let fs = InMemoryFs::new();
     block_on(fs.write(Path::new("index.md"), b"---\ntitle: Home\n---\n# Home\n")).unwrap();
 
@@ -511,11 +510,11 @@ fn a_journal_kept_outside_the_tree_is_written_and_recovered_through_the_public_a
     );
 }
 
-// ───────────────────── what consumers used to copy ──────────────────────────
+// ───────────────────── what consumers need not copy ─────────────────────────
 
-/// Each of these was re-implemented in a consumer because prov kept it
+/// Each of these is something a consumer would re-implement if prov kept it
 /// private. Reaching them from outside, and getting prov's answers, is the
-/// claim: a copy is no longer needed.
+/// claim: no copy is needed.
 #[test]
 fn the_rules_a_frontend_used_to_copy_are_reachable() {
     // Root-shaped names, before anything is read.

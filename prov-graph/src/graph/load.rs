@@ -480,8 +480,7 @@ impl<FS: ReadStorage, Ix> Graph<FS, Ix> {
     /// [`listing_shared`](Self::listing_shared), asked once per directory a
     /// link points into, finds them there. Only where the storage hands over
     /// a [`SharedRead`](crate::fs::SharedRead) and there are enough to be
-    /// worth the pool; otherwise the walk lists them as it meets them, as it
-    /// always has.
+    /// worth the pool; otherwise the walk lists them as it meets them.
     #[cfg(all(feature = "parallel", not(target_family = "wasm")))]
     pub(crate) fn prefetch_listings(&self, dirs: impl IntoIterator<Item = PathBuf>) {
         use rayon::prelude::*;
@@ -540,11 +539,11 @@ impl<FS: ReadStorage, Ix> Graph<FS, Ix> {
     /// ([`Graph::census`](super::Graph::census)).
     ///
     /// For a combined document this is [`Document::body`] and the document's own
-    /// path, so a caller pays one read and gets what it always had. For a
-    /// *separated* one — a whole-file metadata node whose `content` names a
-    /// sibling prose file — it is the sibling's text. [`Document`] is a per-file
-    /// parse and deliberately stays one: it reports what its own file says, and
-    /// the splicing belongs to the layer that can reach the other file.
+    /// path, so a caller pays one read. For a *separated* one — a whole-file
+    /// metadata node whose `content` names a sibling prose file — it is the
+    /// sibling's text. [`Document`] is a per-file parse and deliberately stays
+    /// one: it reports what its own file says, and the splicing belongs to the
+    /// layer that can reach the other file.
     ///
     /// The `content` target is clamped the same way [`load`](Self::load) clamps
     /// its own argument, and for the same reason: it is a path read *out of a

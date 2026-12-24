@@ -167,9 +167,7 @@ fn seeded() -> InMemoryFs {
 /// How many sequences to run. A case is up to eight ops and two full `check`
 /// passes per op, so this is the one knob worth keeping cheap by default and
 /// easy to turn up: a hunt is
-/// `PROPTEST_CASES=4000 cargo test --release mutate::properties`, which is how
-/// the laws below were last taken seriously (4000 sequences of up to 13 ops,
-/// both clean).
+/// `PROPTEST_CASES=4000 cargo test --release mutate::properties`.
 fn cases() -> u32 {
     std::env::var("PROPTEST_CASES")
         .ok()
@@ -186,24 +184,21 @@ fn build(fs: &InMemoryFs) -> Workspace<&InMemoryFs> {
 
 /// The workspace's reachable **nodes**, sorted — the spanning tree flattened.
 ///
-/// This, rather than "every file on disk", is the law's domain, and the
-/// narrowing was earned rather than assumed: drawing subjects from the raw file
-/// listing let the sequences name a *separated body* (the prose half of a
-/// `content` pair — a file, but not a node), and that turned up two behaviours
-/// this law has no business ruling on together.
+/// This, rather than "every file on disk", is the law's domain. Subjects drawn
+/// from the raw file listing would include a *separated body* (the prose half
+/// of a `content` pair — a file, but not a node) and a file nothing links, and
+/// with them outcomes this law has no business ruling on.
 ///
-/// One was a real defect and is now fixed: `delete` took a node's body with it
-/// but deleting the *body* stranded the node's `content` pointer in silence.
-/// Both `delete` and `recycle` refuse a body subject now. The other is not a bug
-/// at all — `duplicate` says outright that "a `source` with no parent (the
-/// spanning root, or an orphan) is copied without attaching", so the `Orphan`
-/// `check` then raises is the documented outcome, not damage.
+/// `delete` refuses a body subject, since deleting it alone would strand its
+/// node's `content` pointer. And `duplicate` says outright that "a `source`
+/// with no parent (the spanning root, or an orphan) is copied without
+/// attaching", so the `Orphan` `check` then raises is the documented outcome,
+/// not damage.
 ///
 /// A law that had to enumerate both would be a sieve of exceptions. Stated over
 /// the nodes instead it is a clean claim — *operations on the workspace's nodes
-/// keep the workspace whole*. Widening it back to every file is worth trying now
-/// that the body case is guarded; what it would test is what `rename` and
-/// `retitle` owe a file that is content but not a node.
+/// keep the workspace whole*. Widening it to every file would test what
+/// `rename` and `retitle` owe a file that is content but not a node.
 ///
 /// Sorting is load-bearing, not tidiness: the backend stores files in a hash
 /// map, and a property test that cannot replay its own counterexample is worth

@@ -4,15 +4,15 @@
 //! [prov](https://docs.rs/prov) workspace.
 //!
 //! A view reads. A filing entry says where a frontend should *write* a new
-//! record: under which index, by which field, how deep. The two used to be one
-//! declaration, a view with a `nest:` key, and that was the mistake this crate
-//! exists to correct. Filing writes into the spine, which is single-parent, so
-//! it needs guarantees before anything runs — one value per record, a grain
-//! whose levels chain — and a view carrying a `nest:` had to live inside those
-//! guarantees even when it was only being read. Apart, a view is free to be a
-//! query (`prov-views`) and a filing entry stays a small closed declaration
-//! prov can check. The two share only the [`Grain`]s they cut values by, which
-//! are `prov-grain`'s, so this crate does not depend on the view engine.
+//! record: under which index, by which field, how deep. The two are separate
+//! declarations, and keeping them apart is what this crate is for. Filing
+//! writes into the spine, which is single-parent, so it needs guarantees before
+//! anything runs — one value per record, a grain whose levels chain — and a
+//! view that also filed would have to live inside those guarantees even when it
+//! was only being read. Apart, a view is free to be a query (`prov-views`) and
+//! a filing entry stays a small closed declaration prov can check. The two
+//! share only the [`Grain`]s they cut values by, which are `prov-grain`'s, so
+//! this crate does not depend on the view engine.
 //!
 //! ```yaml
 //! filing:
@@ -57,10 +57,9 @@
 //! photograph, a recording) asks [`filing_for_kind`] which entry takes the
 //! kind it is adding. Only an entry that *names* the kind answers: an entry
 //! that names none files whatever it is asked to, and which of several such
-//! entries a host uses — Daily, an inbox — stays the host's choice, as it was
-//! before kinds. Two entries naming the same kind is an ambiguity
-//! [`diagnose_kinds`] reports, since a photograph cannot be filed in two
-//! places.
+//! entries a host uses — Daily, an inbox — stays the host's choice. Two entries
+//! naming the same kind is an ambiguity [`diagnose_kinds`] reports, since a
+//! photograph cannot be filed in two places.
 //!
 //! # This crate describes; `prov` files
 //!
@@ -158,9 +157,8 @@ impl Nest {
 pub enum NestRoute {
     /// The index *titles* to file under, coarsest first, below the entry's
     /// [`under`](FilingSpec::under) — `["2026", "2026-07"]` — which is exactly
-    /// what prov's route addressing takes, so a frontend hands them to
-    /// `plan_route` and never assembles a path. An index that does not exist
-    /// yet is the frontend's to create. Empty for an entry that files flat.
+    /// what prov's route addressing takes, so nothing outside prov assembles a
+    /// path. An index that does not exist yet is `Workspace::file`'s to make. Empty for an entry that files flat.
     Titles(Vec<String>),
     /// The link the record's own field carries, as written. The record files
     /// under whatever it resolves to — by path, by `id:`, or by title — and
@@ -399,8 +397,8 @@ fn kind_value(kinds: &[RecordKind]) -> Value {
 /// Which entry files a record of a given kind — see [`filing_for_kind`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KindFiling<'a> {
-    /// No entry names the kind. A host files it however it filed records
-    /// before kinds — under an entry it chose, or where the person is.
+    /// No entry names the kind. A host files it however it likes — under an
+    /// entry it chooses, or where the person is.
     Unclaimed,
     /// Exactly one entry names it.
     One(&'a FilingSpec),

@@ -118,19 +118,18 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     ///
     /// ## The child that already claims this parent
     ///
-    /// A child whose inverse already names `parent` is **not** finished, and
-    /// used to be treated as though it were: the call returned success having
-    /// written nothing, while the parent went on not listing the child — so the
-    /// document stayed unreachable and the "repair" reported that it had worked.
-    /// That is the state most orphans are actually in (they declared `part_of`
-    /// at an index that never listed them back), which made the silent return
-    /// the wrong answer for the commonest case rather than a rare one.
+    /// A child whose inverse already names `parent` is **not** finished:
+    /// returning success with nothing written would leave the parent not
+    /// listing the child, so the document would stay unreachable while the
+    /// "repair" reported that it had worked. That is the state most orphans are
+    /// actually in (they declare `part_of` at an index that never listed them
+    /// back), so it is the commonest case rather than a rare one.
     ///
-    /// So the two directions are now judged separately. Whichever one is missing
-    /// is written and the other is left alone, exactly as [`adopt`](Self::adopt)
+    /// So the two directions are judged separately. Whichever one is missing is
+    /// written and the other is left alone, exactly as [`adopt`](Self::adopt)
     /// does; only when both already hold is nothing written. The return value
-    /// says which of the three happened, so a caller need not report a move that
-    /// did not occur.
+    /// says which of the three happened, so a caller need not report a move
+    /// that did not occur.
     ///
     /// ## The old parent that is no longer there
     ///
@@ -139,7 +138,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// usual way. There is then no spanning entry to remove, so its absence is
     /// not an error: step 3 skips it. A dangling parent is precisely the state
     /// in which reparenting is most needed, and refusing to run until the stale
-    /// key is cleared by hand made the verb useless exactly there.
+    /// key is cleared by hand would make the verb useless exactly there.
     ///
     /// ## Failure ordering
     ///
@@ -156,17 +155,16 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// adding the new entry before removing the old leaves the child contained
     /// twice ([`Finding::DuplicateContainment`](crate::validate::Finding::DuplicateContainment)).
     /// Removing the old entry first would
-    /// instead leave a child pointing up at a parent that has forgotten it —
-    /// which, when this order was chosen, was the one inconsistency in the set
-    /// that `check` did *not* look for. It now does
+    /// instead leave a child pointing up at a parent that has forgotten it.
+    /// `check` reports that too
     /// ([`Finding::MissingContainment`](crate::validate::Finding::MissingContainment),
     /// for a child nothing reaches), so the ordering is belt-and-braces rather
-    /// than the only thing standing between that window and silence. It stays as
-    /// it is: the window is still the one worth making smallest.
+    /// than the only thing standing between that window and silence; the window
+    /// is still the one worth making smallest.
     pub async fn reparent(&mut self, child: &Path, parent: &Path) -> Result<Reparented> {
         // The cycle check walks up from the new parent loading every rung, and
         // the parent — the first rung — is loaded again below for its title and
-        // its spanning entry. A deep tree pays that walk once now.
+        // its spanning entry. Under the scope a deep tree pays that walk once.
         let _scope = self.read_scope();
         let child = link::normalize(child);
         let parent = link::normalize(parent);
@@ -360,10 +358,10 @@ mod tests {
     #[test]
     fn reparent_finishes_a_child_that_already_claims_the_parent() {
         // The commonest orphan there is: the child declared `part_of` at its
-        // index and the index never listed it back. Reparenting used to return
-        // success here having written nothing at all, so a repair run could
-        // report success on every document and leave every one of them
-        // unreachable. The missing half is the whole job.
+        // index and the index never listed it back. Returning success here
+        // having written nothing would let a repair run report success on every
+        // document and leave every one of them unreachable. The missing half is
+        // the whole job.
         let dir = tempdir("reparent-half-linked");
         write(&dir, "index.md", "---\ntitle: Home\n---\n");
         write(
@@ -394,8 +392,8 @@ mod tests {
         // A `part_of` naming a document that has been deleted out of band — the
         // registry keeps an `id:` reference resolving long after its file is
         // gone. There is no entry to remove, so there is nothing to fail at:
-        // this is the state in which reparenting is most needed, and it used to
-        // be the one state the verb refused to run in.
+        // this is the state in which reparenting is most needed, so the verb
+        // must not refuse to run in it.
         let dir = tempdir("reparent-dangling");
         write(
             &dir,

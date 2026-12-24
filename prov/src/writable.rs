@@ -16,10 +16,9 @@
 //!   Stamped into each document's `id` field, written to the registry, or both.
 //!   [`Workspace::persist_identity`].
 //!
-//! These lived in the CLI until an editor needed them. A second writer that
-//! restated them would restate them slightly differently, and a workspace one
-//! program leaves consistent would be one the other leaves with unstamped ids —
-//! so they live here, once.
+//! A second writer that restated them would restate them slightly differently,
+//! and a workspace one program leaves consistent would be one the other leaves
+//! with unstamped ids — so they live here, once.
 //!
 //! Nothing here reads a clock or draws entropy: the minter's seed is the
 //! caller's, as the `updated` instant is.

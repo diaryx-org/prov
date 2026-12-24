@@ -12,9 +12,9 @@
 //! document above it, root first. A view's `where:` reads them like any other
 //! field (`doc.ancestors.exists(a, a.title == 'Daily')`), which is how a view
 //! is scoped to a subtree without knowing the workspace has a shape. It
-//! survives a rename, a move and a retitle-by-id for the reason the old
-//! `under:` did: the ancestry is recomputed from the spine on every run, never
-//! matched against a path prefix.
+//! survives a rename, a move and a retitle-by-id because the ancestry is
+//! recomputed from the spine on every run, never matched against a path
+//! prefix.
 //!
 //! # The census resolves references
 //!

@@ -5,11 +5,11 @@
 //! `tags:` string is tier-3 content prov merely carries; the moment a `fields`
 //! entry ([`crate::config::FieldSpec`]) points that field at a vocabulary, its
 //! values become references prov checks — a closed vocabulary rejects unknown
-//! values, an open one flags likely typos (`crate::validate`).
+//! values, an open one flags likely typos (`prov::validate`).
 //!
 //! A vocabulary lives in a **whole-file config document** (the whole-file store
-//! rule, DESIGN §5): a self-describing node — `title`, `part_of` back toward the
-//! root — declaring `vocabulary: { field, values }` and a `terms:` mapping. prov
+//! rule, DESIGN §5): a self-describing node — a `title`, and no `part_of`, as
+//! machinery carries none — declaring `vocabulary: { field, values }` and a `terms:` mapping. prov
 //! reasons about the term *keys*, each term's stable `id`, whether it is
 //! `retired`, whether it `holds` a document back from an export that
 //! holds on its field, and which other terms it `also_reads`; everything else

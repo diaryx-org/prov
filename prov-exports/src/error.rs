@@ -10,8 +10,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     /// Reading the workspace failed.
     Graph(prov_graph::error::Error),
-    /// The export names a view and that view could not be executed — its
-    /// anchor resolves to nothing, or the read under it failed.
+    /// The export names a view and that view could not be executed — the read
+    /// under it failed.
     ///
     /// Passed through rather than softened to "no view", because the two mean
     /// opposite things: an export whose view is broken must not fall back to

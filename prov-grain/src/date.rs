@@ -9,7 +9,7 @@
 //!
 //! [EDTF] — ISO 8601-2, the Library of Congress Extended Date/Time Format —
 //! is the standard spelling of exactly these statements, and it is a strict
-//! superset of the ISO date a grain already read:
+//! superset of the plain ISO date:
 //!
 //! | written      | means                                   |
 //! | ------------ | --------------------------------------- |
@@ -61,7 +61,7 @@
 //! An RFC 3339 instant (`2026-07-24T07:32:00Z`, what a machine-maintained
 //! `updated` field carries) is not EDTF beyond its date, and may carry
 //! fractional seconds EDTF's time syntax does not. It cuts exactly like the
-//! plain date it starts with, as it always has: the time is dropped before
+//! plain date it starts with: the time is dropped before
 //! the parse.
 //!
 //! [EDTF]: https://www.loc.gov/standards/datetime/

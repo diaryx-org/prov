@@ -1,13 +1,13 @@
 //! `prov set` / `prov unset` inside a workspace — the bookkeeping the edit
 //! implies, landed with the edit.
 //!
-//! `set` used to be a text rewrite wherever it ran. It still is outside a
-//! workspace, which is the property `resolve_target` documents and a script
-//! over loose files depends on. Inside one it now goes through the same seam
-//! `edit` does, so closing a task with `set status done` stamps `updated` the
-//! way opening `$EDITOR` and typing the same line would. What is asserted here
-//! is the boundary: which files get the stamp, which field defers to the user,
-//! and that nothing at all changes when the workspace keeps no such field.
+//! `set` is a text rewrite outside a workspace, which is the property
+//! `resolve_target` documents and a script over loose files depends on. Inside
+//! one it goes through the same seam `edit` does, so closing a task with
+//! `set status done` stamps `updated` the way opening `$EDITOR` and typing the
+//! same line would. What is asserted here is the boundary: which files get the
+//! stamp, which field defers to the user, and that nothing at all changes when
+//! the workspace keeps no such field.
 
 use std::path::Path;
 use std::process::Command;

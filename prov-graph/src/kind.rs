@@ -6,7 +6,7 @@
 //! its own record and an [attachment](crate::document::Document::is_attachment)
 //! whose record is a sidecar beside some bytes, and between either of those
 //! and a [manifest node](crate::document::Document::is_manifest_node) standing
-//! for a whole directory. What it did not say is what the bytes *are*, and
+//! for a whole directory. What none of those says is what the bytes *are*, and
 //! that is the question a person adding something asks first: a photograph and
 //! a scanned deed are both attachments, and a library may well file them in
 //! different places. So the kind of a payload is read here, once, from its

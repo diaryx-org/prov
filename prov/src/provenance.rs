@@ -219,8 +219,8 @@ pub struct Generated {
     pub at: String,
     /// What the actor was doing when the document came to be — `drafted`,
     /// `transcribed`, `imported`. A term of the workspace's own choosing
-    /// (tier 3, like the identifier after an actor's prefix), absent on every
-    /// document written before the key existed and on any that never says.
+    /// (tier 3, like the identifier after an actor's prefix), absent on any
+    /// document that never says.
     pub how: Option<String>,
 }
 
@@ -327,9 +327,9 @@ impl Confirmation {
     ///
     /// The two are compared as instants, not as text: prov writes both with
     /// and without fractional seconds (`…:00Z`, `…:00.000000Z`), and `Z` sorts
-    /// after `.`, so a text comparison put a later edit first. A value that
-    /// is not RFC 3339 — written by hand, or by another tool — falls back to
-    /// the text comparison it always had.
+    /// after `.`, so a text comparison would put a later edit first. A value
+    /// that is not RFC 3339 — written by hand, or by another tool — falls back
+    /// to being compared as text.
     pub fn is_stale(&self, updated: Option<&str>, content_hash: Option<&str>) -> bool {
         self.is_stale_against(updated, content_hash, None)
     }
@@ -572,7 +572,7 @@ mod tests {
             crate::config::now::instant_seconds("2000-03-01T00:00:00Z"),
             Some((951_868_800, 0))
         );
-        // Not RFC 3339: the old text comparison, not a panic.
+        // Not RFC 3339: compared as text, not a panic.
         assert_eq!(crate::config::now::instant_seconds("yesterday"), None);
         assert!(later("b", "a"));
     }
@@ -627,8 +627,8 @@ mod tests {
     }
 
     /// Bound to content, an entry naming an `of` on a document with no
-    /// `content_hash` is judged by that alone; anything else keeps the rule it
-    /// had.
+    /// `content_hash` is judged by that alone; anything else keeps the rule of
+    /// `is_stale`.
     #[test]
     fn bound_to_content_the_digest_alone_decides() {
         let c = Confirmation {
@@ -642,7 +642,7 @@ mod tests {
         // A recorded `content_hash` is what an `of` names on that document.
         assert!(c.is_stale_against(None, Some("sha256:bb"), Some("sha256:aa")));
         assert!(c.is_stale_against(later, Some("sha256:aa"), Some("sha256:aa")));
-        // No `of`: the stamp, as before.
+        // No `of`: the stamp decides.
         let bare = Confirmation {
             of: None,
             ..c.clone()

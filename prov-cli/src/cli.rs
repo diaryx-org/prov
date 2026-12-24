@@ -202,8 +202,7 @@ pub(crate) enum Command {
     /// A workspace names itself in its own config (`workspace_id`), and a
     /// reference across workspaces is written `id:<name>/<id>`. What that name
     /// resolves to is a fact about *this machine*, not about the archive, so it
-    /// is kept here rather than in `prov.yaml` — the same reasoning that keeps
-    /// the fixity cache's location out of the workspace.
+    /// is kept here rather than in `prov.yaml`.
     ///
     /// Nothing depends on this map: a cross-workspace reference is carried, left
     /// alone by moves, and never reported broken, whether or not a peer is
@@ -876,9 +875,9 @@ pub(crate) enum Command {
     /// sat in the log; restoring over that would take the id from a document
     /// that still spells it, and only you can say which should keep it.
     ///
-    /// A workspace still on the recycle bin this replaced *did* keep the bytes,
-    /// and restoring one of its records moves them home as before — nothing to
-    /// put back first.
+    /// A workspace still on the legacy recycle bin *did* keep the bytes, and
+    /// restoring one of its records moves them home — nothing to put back
+    /// first.
     Restore {
         /// The original path of a deleted document (as listed in the deletion
         /// log).
@@ -888,28 +887,26 @@ pub(crate) enum Command {
     /// Forget every deletion the log records. Irreversible: the records are the
     /// last evidence of what was deleted, and `prov restore` needs them.
     ///
-    /// A workspace still on the recycle bin this replaced also has bytes parked
-    /// under it, and this destroys those too — which is what emptying a bin
-    /// always meant.
+    /// A workspace still on the legacy recycle bin also has bytes parked under
+    /// it, and this destroys those too — which is what emptying a bin means.
     ClearDeletions,
     /// Convert a document along a config axis. Five axes are supported.
     /// Two restyle the document's own outbound path links: `notation` (how a
     /// target is wrapped — `markdown` `[Title](target)` or `bare` `target`) and
-    /// `path_style` (how the path itself is written — `root` / `relative` /
-    /// only the spelling changes; each link's destination, label,
-    /// and wrapper are preserved, and id/external/alias targets are left untouched.
-    /// Two rewrite the metadata block: `metadata.format` re-emits the
-    /// frontmatter in a different language (`yaml` / `json` / `toml` / `fig`),
-    /// keeping its embedding shape; `metadata.embed` re-emits it in a different
-    /// shape (`delimited` / `code_block` / `html_script` / `html_code`), keeping its
-    /// language — so a `delimited` block can become a code block that can then hold
-    /// fig. Both preserve every value (comments do not survive a block rewrite).
-    /// The fifth, `content_format` (`markdown` / `djot` / `html`), transcodes the
-    /// body prose — and, because a body's grammar is declared by its file
-    /// extension, renames the file (`notes.md` → `notes.dj`) and retargets every
-    /// inbound link to it. Converting to or from `html` is lossy and needs `-f`.
-    /// Per file by default (DESIGN §8) — a document's spelling is its own to
-    /// declare; `-r` also converts this file's spanning subtree.
+    /// `path_style` (how the path itself is written — `root` / `relative`) —
+    /// only the spelling changes; each link's destination, label, and wrapper
+    /// are preserved, and id/external/alias targets are left untouched. Two
+    /// rewrite the metadata block: `metadata.format` re-emits the frontmatter
+    /// in a different language (`yaml` / `json` / `toml` / `fig`), keeping its
+    /// embedding shape; `metadata.embed` takes only `delimited`, the shape every
+    /// block already has, so it changes nothing. Both preserve every value
+    /// (comments do not survive a block rewrite). The fifth, `content_format` (`markdown` / `djot` / `html`),
+    /// transcodes the body prose — and, because a body's grammar is declared by
+    /// its file extension, renames the file (`notes.md` → `notes.dj`) and
+    /// retargets every inbound link to it. Converting to or from `html` is
+    /// lossy and needs `-f`. Per file by default (DESIGN §8) — a document's
+    /// spelling is its own to declare; `-r` also converts this file's spanning
+    /// subtree.
     Convert {
         /// The document to convert.
         #[arg(value_name = "TARGET")]
@@ -918,7 +915,7 @@ pub(crate) enum Command {
         /// `metadata.embed`, or `content_format`.
         axis: String,
         /// The target value (e.g. `bare` for `notation`, `relative` for
-        /// `path_style`, `json` for `metadata.format`, `code_block` for
+        /// `path_style`, `json` for `metadata.format`, `delimited` for
         /// `metadata.embed`, `djot` for `content_format`).
         value: String,
         /// Also convert every document in this file's spanning subtree.
@@ -989,8 +986,8 @@ pub(crate) enum Command {
         #[arg(value_name = "TARGET")]
         file: String,
     },
-    /// Get or set workspace config (e.g. `link_format`, `identity`). With a
-    /// value, writes it to the linked config document — creating and linking
+    /// Get or set workspace config (e.g. `fixity`, `identity`). With a value,
+    /// writes it to the linked config document — creating and linking
     /// `prov.yaml` from the root on first use. With a key only, prints that
     /// value; with no key, prints the effective config.
     Config {
@@ -1238,9 +1235,8 @@ pub(crate) struct CheckArgs {
     /// means nothing once it has crossed a root.
     ///
     /// This runs each reachable workspace's *own* check. It does not verify
-    /// foreign references, which stays refused for the reason it always
-    /// has been — a finding about a workspace this device cannot see is a
-    /// false positive on every device that lacks it.
+    /// foreign references — a finding about a workspace this device cannot see
+    /// is a false positive on every device that lacks it.
     ///
     /// DEPTH counts crossings rather than tree levels (default 8), and a
     /// boundary that was not crossed is narrated to stderr rather than
@@ -1653,11 +1649,11 @@ impl IdentityArg {
 }
 
 /// Where a document's stable ID is stored — the `id_storage` config key
-/// ([`IdStorage`]). `Registry` is the current default (IDs only in the registry);
-/// `Frontmatter` also stamps each document's own `id` field (a portable,
-/// self-describing shadow, registry kept as a cache); `FrontmatterOnly` drops the
-/// registry entirely (self-describing, but no tombstones). `init` offers the
-/// first two; the third is deliberately flag-only.
+/// ([`IdStorage`]). `Registry` keeps IDs only in the registry; `Frontmatter`
+/// (the default) also stamps each document's own `id` field (a portable,
+/// self-describing shadow, registry kept as a cache); `FrontmatterOnly` drops
+/// the registry entirely (self-describing, but no tombstones). `init` offers
+/// the first two; the third is deliberately flag-only.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum IdStorageArg {
     Registry,
@@ -1703,11 +1699,10 @@ pub(crate) enum FixModeArg {
 /// a file of its own: an attachment's payload, a separated document's prose
 /// body. `Off` records nothing.
 ///
-/// There is no third value. There was — `full`, which also hashed a combined
-/// document's own body — and it went because coverage is the *document's*
-/// question, not the workspace's: a hash is worth recording when it names
-/// another file, and a hash of a parsed body names nothing an outside tool can
-/// check. See [`prov::Fixity::covers`].
+/// There is no third value that also hashes a combined document's own body,
+/// because coverage is the *document's* question, not the workspace's: a hash
+/// is worth recording when it names another file, and a hash of a parsed body
+/// names nothing an outside tool can check. See [`prov::Fixity::covers`].
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum FixityArg {
     Off,
@@ -1731,10 +1726,10 @@ impl FixityArg {
 }
 
 /// What `init` does with content documents already present in the directory
-/// (`docs/init-adoption.md`). `Flat` (Phase 1) links each loose file directly
-/// under the new root; `Mirror` (Phase 2) folds the directory tree into the
-/// containment tree — every directory becomes a node, synthesizing a folder-note
-/// index where none exists; `None_` initializes but leaves them unlinked.
+/// (`docs/init-adoption.md`). `Flat` links each loose file directly under the
+/// new root; `Mirror` folds the directory tree into the containment tree —
+/// every directory becomes a node, synthesizing a folder-note index where none
+/// exists; `None_` initializes but leaves them unlinked.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum AdoptArg {
     Flat,

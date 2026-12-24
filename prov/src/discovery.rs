@@ -96,7 +96,7 @@ fn stem_is(name: &Path, want: &str) -> bool {
 /// failed guess below it: the walk keeps climbing past the tie, and roots at
 /// the first ancestor that holds a node and a root. A node-less ancestor is
 /// only another guess, and does not settle a tie beneath it; when the climb
-/// ends with none the nearest ambiguity is the answer, as before.
+/// ends with none the nearest ambiguity is the answer.
 ///
 /// A directory holding a workspace node and no candidate is not passed over
 /// either: its `index`/`readme` with metadata is the root the node implies,
@@ -233,11 +233,11 @@ pub(crate) fn is_contained_root_shape(doc: &Document) -> bool {
 /// (`docs/reference-styles.md`, "A workspace inside a workspace"). Its root
 /// saying what contains it, with `part_of`, is how a sub-workspace joins the
 /// outer tree, and `prov init` writes the node without a `root` key — so
-/// before this rule, setting `part_of` on a freshly made sub-workspace's root
-/// made discovery walk past the node and open the *outer* workspace from
-/// inside the inner one, or find nothing. The node already says "a workspace
-/// is here"; the conventional stem says which document roots it, exactly as
-/// the stem breaks ties everywhere else. `root:` still names any other file.
+/// without this rule, setting `part_of` on a freshly made sub-workspace's root
+/// would make discovery walk past the node and open the *outer* workspace from
+/// inside the inner one, or find nothing. The node says "a workspace is here";
+/// the conventional stem says which document roots it, exactly as the stem
+/// breaks ties everywhere else. `root:` still names any other file.
 ///
 /// Consulted only when the directory holds *no* candidate, so it never turns a
 /// root the scan would have found into a different one, nor a settled
@@ -498,7 +498,8 @@ mod tests {
     /// with large frames. A host that identifies a workspace from a thread of
     /// its own — a Swift cooperative-pool thread has 512 KB — must not overflow
     /// for a view a few calls deep. Run in a debug build, where the frames are
-    /// largest; a release build passes with or without the fix.
+    /// largest; a release build passes even where the parser is given no extra
+    /// stack.
     #[test]
     fn discovery_survives_a_nested_view_on_a_small_stack() {
         let root = tmp("small-stack");
@@ -605,8 +606,9 @@ mod tests {
         // A directory with only non-documents contributes no root candidate, so
         // discovery keeps walking up rather than rooting here. (A full "reaches the
         // filesystem top with nothing" NotFound is covered end-to-end by the CLI's
-        // `a_route_outside_a_workspace_says_so` test, which can control the whole
-        // ancestor chain; a unit test cannot, since the walk climbs to `/`.)
+        // `a_route_outside_a_workspace_says_so_rather_than_reading_a_file`
+        // test, which can control the whole ancestor chain; a unit test cannot,
+        // since the walk climbs to `/`.)
         let root = tmp("no-doc-here");
         std::fs::write(root.join("plain.txt"), "not a document").unwrap();
         // Rooting *would* happen if this dir had a candidate; assert it does not by
@@ -659,11 +661,11 @@ mod tests {
 
     #[test]
     fn the_generated_page_is_never_a_root_candidate() {
-        // The bug this pins: a workspace whose root is named anything but
-        // `index`/`readme` used to brick itself the first time it wrote its own
-        // `about` page. The page carries metadata and — as spec §4 requires —
-        // no `part_of`, so it tied with the real root and every later command
-        // refused to guess between them.
+        // A workspace whose root is named anything but `index`/`readme` must
+        // not brick itself the first time it writes its own `about` page. The
+        // page carries metadata and — as spec §4 requires — no `part_of`, so
+        // taken as a candidate it would tie with the real root and every later
+        // command would refuse to guess between them.
         let root = tmp("generated-page");
         std::fs::write(
             root.join("root.md"),
@@ -705,7 +707,6 @@ mod tests {
 
     #[test]
     fn a_named_root_settles_a_directory_that_cannot_be_chosen_in() {
-        // The escape the `.prov` pointer was invented for and never provided.
         // Two unnamed candidates is `Ambiguous`; a node that says which is the
         // root makes it ordinary.
         let root = tmp("named-root-tie");
@@ -773,8 +774,7 @@ mod tests {
 
     #[test]
     fn the_node_is_policy_without_the_root_pointing_at_it() {
-        // The circle rule 3 could not close: the root names no `config`, and the
-        // node is read anyway.
+        // The root names no `config`, and the node is read anyway.
         let root = tmp("node-policy");
         std::fs::write(root.join("index.md"), "---\ntitle: Home\n---\n").unwrap();
         std::fs::write(root.join("prov.yaml"), "workspace_id: notes\n").unwrap();
@@ -878,10 +878,10 @@ mod tests {
 
     #[test]
     fn a_foreign_parent_alone_does_not_make_a_root() {
-        // The other half of the rule, and the reason `is_root_candidate` did not
-        // have to change: a document with a foreign `part_of` that *no node
-        // names* is still not a candidate. Without `sub/prov.yaml` the walk
-        // passes straight over `sub/README.md` and roots at the outer workspace.
+        // The other half of the rule: a document with a foreign `part_of` that
+        // *no node names* is not a candidate. Without `sub/prov.yaml` the walk
+        // passes straight over `sub/README.md` and roots at the outer
+        // workspace.
         let outer = nested_workspaces("nested-anonymous", false);
 
         match block_on(discover(&StdFs, &outer.join("sub"))).unwrap() {

@@ -785,10 +785,10 @@ fn census_fields(row: &Row) -> Vec<(&'static str, J)> {
 /// One document of the `docs --json` census, optionally with its body.
 ///
 /// `body` is three-valued on purpose. The outer `None` is "not asked for" —
-/// the key is absent, so a consumer of the plain `docs --json` sees the row it
-/// always saw. The inner `None` is "asked for, and this document has none",
-/// written `null` like an absent id; `Some("")` is a body with nothing in it,
-/// which is a different fact about the document and keeps its own spelling.
+/// the key is absent, so a consumer of the plain `docs --json` sees nothing of
+/// it. The inner `None` is "asked for, and this document has none", written
+/// `null` like an absent id; `Some("")` is a body with nothing in it, which is
+/// a different fact about the document and keeps its own spelling.
 pub fn doc_row(row: &Row, body: Option<Option<String>>) -> J {
     let mut fields = census_fields(row);
     if let Some(body) = body {

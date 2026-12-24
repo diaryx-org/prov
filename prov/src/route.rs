@@ -36,10 +36,10 @@
 //! are ever read. Those are index nodes, which are small.
 //!
 //! That bound is [`Workspace::spanning_children`], not something this module
-//! keeps to itself. It was written here and it was never about titles: any
-//! caller looking for one child among a node's children wants the same
-//! generation-at-a-time read, and reaching for [`Workspace::tree`] to get it
-//! pays for the whole subtree to look at one layer of it.
+//! keeps to itself. It is not about titles: any caller looking for one child
+//! among a node's children wants the same generation-at-a-time read, and
+//! reaching for [`Workspace::tree`] to get it pays for the whole subtree to
+//! look at one layer of it.
 
 use std::path::{Path, PathBuf};
 
@@ -158,8 +158,7 @@ impl<FS: Storage, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
     ///
     /// A title predicate over
     /// [`spanning_children`](Workspace::spanning_children), which is where the
-    /// bounded descent and the resilience to a broken sibling now live — this
-    /// was their first caller, and they were never specific to titles.
+    /// bounded descent and the resilience to a broken sibling live.
     ///
     /// The title is read as [`title_text`], so a hand-written `title: 2026`
     /// is found by the segment `2026`.
@@ -292,7 +291,7 @@ impl<FS: Storage, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
 
     /// Refuse to synthesize a node on top of one that already exists.
     ///
-    /// Two ways a route can land on occupied ground, both silent before this:
+    /// Two ways a route can land on occupied ground, both silent without this:
     ///
     /// 1. A document already sits at the synthesized path. `create` would fail
     ///    anyway, but only *after* the nodes above it were written — refusing
@@ -326,8 +325,8 @@ impl<FS: Storage, Id, Ix: IndexStore> Workspace<FS, Id, Ix> {
             // The occupant is usually the node the segment *meant*, sitting under
             // a title the route did not spell — a month index titled "2026-08"
             // exactly where the segment "08" slugs to. That title is the whole
-            // repair, so name it, the way the directory check below already names
-            // the one it finds. A bare "a file is already there" sends the caller
+            // repair, so name it, the way the directory check below names the
+            // one it finds. A bare "a file is already there" sends the caller
             // hunting for a filesystem conflict that isn't one.
             //
             // The directory check cannot cover this. It reports the first
@@ -834,11 +833,11 @@ mod tests {
 
     #[test]
     fn a_directory_already_holding_a_node_refuses_instead_of_minting_a_competitor() {
-        // The bug the guard exists for, in the shape that produced it: `Daily/`
-        // already holds its index, titled "Daily Index". The route segment
-        // `Daily` slugs to `daily/` — the same directory on a case-insensitive
-        // filesystem — so without the guard this mints `daily/index.md` beside
-        // the real index and links the root to the competitor.
+        // The case the guard exists for: `Daily/` already holds its index,
+        // titled "Daily Index". The route segment `Daily` slugs to `daily/` —
+        // the same directory on a case-insensitive filesystem — so without the
+        // guard this mints `daily/index.md` beside the real index and links the
+        // root to the competitor.
         let dir = tempdir("occupied");
         write(
             &dir,
@@ -902,11 +901,11 @@ mod tests {
 
     #[test]
     fn a_node_squatting_the_synthesized_path_names_the_title_to_route_to() {
-        // The shape that produced this: a month index correctly linked under its
-        // year, but titled "2026-08" while the route segment is the padded month
-        // "08". The title lookup misses, synthesis derives the same path the node
-        // already occupies, and the collision is *entirely* a title mismatch — so
-        // the refusal names the title rather than reporting a bare squat.
+        // A month index correctly linked under its year, but titled "2026-08"
+        // while the route segment is the padded month "08". The title lookup
+        // misses, synthesis derives the same path the node already occupies,
+        // and the collision is *entirely* a title mismatch — so the refusal
+        // names the title rather than reporting a bare squat.
         let dir = tempdir("squat-node");
         write(
             &dir,

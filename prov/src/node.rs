@@ -3,18 +3,18 @@
 //! A workspace node is a document whose subject is the workspace itself rather
 //! than a member of it: it carries `workspace_id`, `relations`, `spanning`,
 //! `exports` and the identity policy, and it is not in the spanning tree, not
-//! censused, and reached by no walk. That is what the *config document* has
-//! always been. What this module adds is finding it **by convention**, so that
-//! policy is readable before the root is known rather than only after — the
-//! config document proper is reached through the root's `config` pointer
-//! ([`Workspace::config_path`](crate::workspace::Workspace::config_path)), which
-//! makes spec §1 rule 3's "policy has two homes" true from only one side.
+//! censused, and reached by no walk. That is what the *config document* is.
+//! This module finds it **by convention**, so that policy is readable before
+//! the root is known rather than only after — the config document proper is
+//! reached through the root's `config` pointer
+//! ([`Workspace::config_path`](crate::workspace::Workspace::config_path)),
+//! which makes spec §1 rule 3's "policy has two homes" true from only one side.
 //!
 //! The circle that breaks matters for exactly one thing: a directory holding two
-//! root candidates with neither conventional stem cannot be read *at all* today,
-//! including the policy that would say which of them is the root. A node found
-//! without the root can carry [`root`](prov_config::WorkspaceConfig::root) and
-//! settle it.
+//! root candidates with neither conventional stem cannot otherwise be read *at
+//! all*, including the policy that would say which of them is the root. A node
+//! found without the root can carry
+//! [`root`](prov_config::WorkspaceConfig::root) and settle it.
 //!
 //! The stem is `prov`, after the format, because every comparable specification
 //! names its top-level file that way and none names it for a generic concept —

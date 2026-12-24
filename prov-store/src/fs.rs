@@ -7,9 +7,9 @@
 //! write-temp-then-rename protocol that makes a replacement crash-atomic.
 //!
 //! Both halves are defined in [`fs_transaction::fs`], one layer below, where
-//! the transaction that drives them lives. The split into a read module here
-//! and a write module there is what it has always been: importing `prov-graph`
-//! alone cannot get you the ability to change a workspace.
+//! the transaction that drives them lives. The two are re-exported by separate
+//! crates so that importing `prov-graph` alone cannot get you the ability to
+//! change a workspace.
 
 pub use fs_transaction::fs::{
     Capabilities, Durability, InMemoryFs, ReadStorage, StdFs, Storage, SyncGuarantee, memory,

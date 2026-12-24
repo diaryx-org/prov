@@ -37,9 +37,8 @@
 //! export auditable is that *"does this document leave?"* is answerable by
 //! reading one field on that one document; a condition makes it a proof about
 //! the pipeline, and an any-of list makes it depend on a set in the config
-//! rather than a value you can grep for. This is the same discipline that
-//! keeps `where:` a closed predicate set and `sort:` unshipped: the shapes a
-//! format admits are its point of no return.
+//! rather than a value you can grep for. This is the same discipline that keeps
+//! `sort:` unshipped: the shapes a format admits are its point of no return.
 //!
 //! Matching is **exact after trimming**. `audience: Family` does not pass
 //! `value: family` — admitting it would let the written config say less than

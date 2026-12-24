@@ -215,14 +215,14 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
             }
             // One read, not a stat and then a read: the open `load` performs
             // already answers "does this exist", and its `NotFound` is exactly
-            // the `Missing` node a separate `try_exists` was asking for. The
-            // stat was pure overhead on every node of every walk — and on the
-            // memoized path it was the *only* syscall left, so a second pass
-            // inside a `read_scope` paid it for nothing. Checking existence
-            // first also meant stat-ing an escaping target (`../../etc/passwd`)
-            // before `load`'s root clamp got to refuse it; now the clamp is
-            // first.
-            // Its metadata is all a node is made from: see `Graph::head`.
+            // the `Missing` node a separate `try_exists` would ask for. The
+            // stat would be pure overhead on every node of every walk — and on
+            // the memoized path the *only* syscall, so a second pass inside a
+            // `read_scope` would pay it for nothing. Checking existence first
+            // would also stat an escaping target (`../../etc/passwd`) before
+            // `load`'s root clamp got to refuse it; this way the clamp is
+            // first. Its metadata is all a node is made from: see
+            // `Graph::head`.
             let read = match self.head(&path).await {
                 Ok(read) => read,
                 Err(e) if is_missing(&e) => {
@@ -392,10 +392,10 @@ mod tests {
     }
 
     /// The walk asks for a document and reads the answer's *kind* — so the line
-    /// between "not there" (`Missing`) and "there and wrong" (`Unreadable`) now
-    /// lives in that one error match rather than in a preceding stat. Both
-    /// sides of it, pinned: a directory exists but is not a document, and a
-    /// target climbing out of the root is refused before it is opened at all.
+    /// between "not there" (`Missing`) and "there and wrong" (`Unreadable`)
+    /// lives in that one error match. Both sides of it, pinned: a directory
+    /// exists but is not a document, and a target climbing out of the root is
+    /// refused before it is opened at all.
     #[test]
     fn a_target_that_exists_but_cannot_be_read_is_unreadable_not_missing() {
         let dir = tempdir("unreadable");
@@ -439,7 +439,7 @@ mod tests {
     fn default_tree_materializes_a_missing_node_for_a_broken_contents_link() {
         // `tree()` and `tree_with(TreeOptions::default())` must agree exactly —
         // the same fixture as `ignore_missing_drops_the_broken_link_entirely`
-        // below, pinned against the default (unchanged) behavior.
+        // below, pinned against the default behavior.
         let dir = tempdir("missing-default");
         write(
             &dir,

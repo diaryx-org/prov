@@ -14,8 +14,8 @@
 //!
 //! ## Why a port at all, if prov holds no map
 //!
-//! Because two things about cross-workspace resolution *are* prov's, and before
-//! this module both were re-decided per host:
+//! Because two things about cross-workspace resolution *are* prov's, and
+//! without this module both would be re-decided per host:
 //!
 //! 1. **What an answer is.** `prov-cli` answers with a directory on this disk;
 //!    diaryx answers with a published ARK permalink. Those are one type

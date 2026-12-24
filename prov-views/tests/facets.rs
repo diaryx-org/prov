@@ -1,26 +1,26 @@
-//! The acceptance test the view design named: diaryx's five hardcoded lenses —
+//! The view format's acceptance test: diaryx's five hardcoded lenses —
 //! `FacetId { date, people, places, tags, audience }`, a Swift enum with
 //! hardcoded frontmatter keys — must express as declarations with nothing left
 //! over. If they do not, the format is wrong, and no amount of it being nicer
 //! to read makes up for a lens it cannot say.
 //!
-//! Four of the five were always the easy case: a facet whose groups *are* one
-//! field's values. `date` is the one that mattered, because it was never a
-//! field — it was a rule, reading a chain of three field names the app knew and
-//! the vault had never agreed to. It expresses here as the same shape as the
+//! Four of the five are the easy case: a facet whose groups *are* one field's
+//! values. `date` is the one that matters, because it is not a field — it is a
+//! rule, reading a chain of three field names the app knows and the vault has
+//! never agreed to. It expresses here as the same shape as the
 //! other four, which is the whole result.
 //!
 //! What is *not* here is as much the point. Swift's `Facet` also carries
 //! `emptyLabel` ("Undated", "Untagged") and `isControlled`. Neither is missing
 //! from the format: `emptyLabel` is derived in the frontend and never declared,
-//! and whether a field is controlled is `fields.<name>.values`, which prov has
-//! carried since before views existed. A view has no business restating it.
+//! and whether a field is controlled is `fields.<name>.values`, which prov
+//! already carries. A view has no business restating it.
 
 use prov_filing::{FilingSpec, Grain, Nest, filing_from};
 use prov_graph::meta::{Mapping, Value};
 use prov_views::{Evaluator, Expression, KeyShape, Row, ViewSpec, translate, views_from};
 
-/// The five lenses, as a workspace now declares them.
+/// The five lenses, as a workspace declares them.
 const DECLARED: &str = "\
 views:
   daily:
@@ -51,7 +51,7 @@ filing:
     nest: year
 ";
 
-/// The same five, as they were declared before views were queries.
+/// The same five, in the retired form [`translate`] reads.
 const RETIRED: &str = "\
 daily:
   label: Daily
@@ -97,9 +97,8 @@ fn all_five_diaryx_facets_express_as_declared_views() {
         "every facet expresses, in declaration order"
     );
 
-    // The one that was a *rule* rather than a field: the chain the app used to
-    // hold, now written down by the workspace, and cut by the grain the app
-    // used to hold separately.
+    // The one that was a *rule* rather than a field: the chain, written down
+    // by the workspace, and cut by a grain.
     let daily = &views[0];
     assert_eq!(
         daily.key.key_shape(),
@@ -117,7 +116,7 @@ fn all_five_diaryx_facets_express_as_declared_views() {
     assert_eq!(filing[0].under.as_deref(), Some("[Daily](id:abc1234)"));
     assert_eq!(filing[0].nest, Some(Nest::Grain(Grain::Year)));
 
-    // The four that always were fields, and stay one line each.
+    // The four that are fields, one line each.
     for (view, key) in views[1..]
         .iter()
         .zip(["people", "places", "tags", "audience"])

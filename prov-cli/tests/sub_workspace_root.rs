@@ -1,8 +1,8 @@
 //! A sub-workspace made the ordinary way — `prov init` inside an initialized
 //! workspace — whose root then says what contains it with `set part_of`. The
-//! node `init` writes names no `root`, and the walk used to pass straight over
-//! the now-contained root and open the *outer* workspace from inside the inner
-//! one. The node is what declares the workspace, so it is where the walk stops.
+//! node `init` writes names no `root`, and a walk that passed straight over the
+//! contained root would open the *outer* workspace from inside the inner one.
+//! The node is what declares the workspace, so it is where the walk stops.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

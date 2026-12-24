@@ -53,9 +53,9 @@
 //! `'[Daily](id:abc1234)'` by id, `'/Calendar/index.md'` by path — so the one
 //! region of the tree is written the one way in both places. See [`Anchor`].
 //!
-//! A function is added here by the rule prov's grains and predicates were
-//! always added by: a concrete way of reading the workspace that cannot
-//! otherwise be said. CEL's own functions are CEL's.
+//! A function is added here by the rule prov's grains are added by: a concrete
+//! way of reading the workspace that cannot otherwise be said. CEL's own
+//! functions are CEL's.
 //!
 //! [CEL]: https://github.com/google/cel-spec
 
@@ -699,8 +699,7 @@ fn absent_is_empty(tree: &mut IdedExpr) {
 // ── prov's functions ────────────────────────────────────────────────────────
 
 /// `present(x)`: `x` carries a value — not `null`, not blank, not a list of
-/// blanks. What `where: { has: x }` meant: a field written empty has nothing
-/// to group or display.
+/// blanks: a field written empty has nothing to group or display.
 fn present(value: cel::Value) -> ResolveResult {
     Ok(cel::Value::Bool(is_present(&value)))
 }

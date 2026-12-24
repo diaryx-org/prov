@@ -46,8 +46,8 @@ enum DirState {
     /// code, data). `init` proceeds exactly as on a fresh directory.
     Greenfield,
     /// Content documents are present but none declares a containment link — a
-    /// loose folder of notes. `init` can proceed, leaving them unlinked (a future
-    /// `adopt` pulls them in); `docs` are their workspace-relative paths.
+    /// loose folder of notes. `init` can proceed, adopting them or leaving them
+    /// unlinked; `docs` are their workspace-relative paths.
     LooseContent { docs: Vec<PathBuf> },
     /// A top-level document declares `contents` — an existing prov/diaryx tree
     /// rooted here. `init` must not mint a competing root; `root` is the detected
@@ -839,12 +839,11 @@ pub(crate) fn cmd_init(args: InitArgs) -> CmdResult {
         }
     };
 
-    // The archival safety axes, all flag-only. Fixity used to be prompted, and
-    // was worth a question while it had three meaningful tiers to choose
-    // between; with coverage decided by each document's shape it is down to
-    // on/off, and on is right for the same reason recording deletions is —
-    // asking would be asking whether to want the feature. The
-    // updated-timestamp field stays flag-only as a niche text input.
+    // The archival safety axes, all flag-only. Fixity is only on or off, since
+    // what it covers is decided by each document's shape, and on is right for
+    // the same reason recording deletions is — asking would be asking whether
+    // to want the feature. The updated-timestamp field is flag-only as a niche
+    // text input.
     let fixity = fixity.unwrap_or(FixityArg::On);
     let record_deletions = !no_record_deletions;
     let (updated_given, created_given) = (updated_field.is_some(), created_field.is_some());
@@ -1048,11 +1047,11 @@ pub(crate) fn cmd_init(args: InitArgs) -> CmdResult {
     }
 
     // Adoption of pre-existing loose content (docs/init-adoption.md). `flat`
-    // (Phase 1) links each document directly under the freshly-written root;
-    // `mirror` (Phase 2) folds the directory tree into the containment tree,
-    // synthesizing a folder-note index for each bare directory. Both run over the
-    // workspace we just wrote, so a registry is bootstrapped first when the links
-    // will mint IDs (as `new` does).
+    // links each document directly under the freshly-written root; `mirror`
+    // folds the directory tree into the containment tree, synthesizing a
+    // folder-note index for each bare directory. Both run over the workspace we
+    // just wrote, so a registry is bootstrapped first when the links will mint
+    // IDs (as `new` does).
     let mut adopt_note = String::new();
     let do_adopt = adopt_mode.is_some() && !loose_docs.is_empty();
     let do_attach = attach_others && !loose_others.is_empty();
@@ -1269,8 +1268,6 @@ pub(crate) fn cmd_init(args: InitArgs) -> CmdResult {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Prompt for the embed type, offering only the styles that suit `content` (the
-/// first is the default). See [`ContentLang::embed_styles`].
 /// Prompt for the reference **wrapper** — the first style axis.
 fn prompt_wrapper() -> std::io::Result<WrapperArg> {
     cliclack::select("Wrapper")
@@ -1387,6 +1384,8 @@ fn prompt_path_format(wrapper: WrapperArg) -> std::io::Result<LinkStyleArg> {
     select.interact()
 }
 
+/// Prompt for the embed type, offering only the styles that suit `content` (the
+/// first is the default). See [`ContentLang::embed_styles`].
 fn prompt_embed_style(content: ContentLang) -> std::io::Result<EmbedStyle> {
     let styles = content.embed_styles();
     let mut select = cliclack::select("Embed type").initial_value(styles[0]);
@@ -1397,9 +1396,7 @@ fn prompt_embed_style(content: ContentLang) -> std::io::Result<EmbedStyle> {
     select.interact()
 }
 
-/// Prompt for the config language, offering only the languages compiled into
-/// this binary that fit `embed` (YAML always; TOML/JSON/fig per feature; `fig`
-/// omitted for the delimiter style). See [`config_languages`].
+/// Prompt for the config language. See [`config_languages`].
 fn prompt_config_language(embed: EmbedStyle) -> std::io::Result<MetaFormat> {
     let options = config_languages(embed);
     let mut select = cliclack::select("Config language").initial_value(options[0].0);

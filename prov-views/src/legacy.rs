@@ -1,9 +1,9 @@
 //! The retired view format, read only to say what replaces it.
 //!
-//! Before views were queries, a view was a set of verbs: `group:` (a field or a
+//! A view in the retired form is a set of verbs: `group:` (a field or a
 //! first-non-empty chain), `by:` (a grain), `under:` (an anchor whose subtree
-//! it walked), `where:` (a mapping of `has`/`equals`/`not`/`any-of`/`all-of`),
-//! and `nest:` (where a new record files). None of those is read any more. An
+//! it walks), `where:` (a mapping of `has`/`equals`/`not`/`any-of`/`all-of`),
+//! and `nest:` (where a new record files). None of those is read as a view. An
 //! entry still written that way is a config finding, and [`translate`] is what
 //! lets the finding print its replacement rather than only its fault — and
 //! what lets a frontend that wrote such entries on a user's behalf rewrite

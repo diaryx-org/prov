@@ -4,11 +4,11 @@
 //! [`Target::Foreign`](crate::Target::Foreign) is where the graph stops: it can
 //! say a reference names the workspace `notes` and the id `ajp7eq`, and
 //! deliberately not where `notes` is. Resolution is the host's, and the
-//! reasoning in `docs/reference-styles.md` still holds — a location is a fact
-//! about a disk, so it never goes in `prov.yaml`. What this module adds is the
-//! second half shipped once: the file `prov peer add` writes, readable by any
-//! program that wants to follow the same map the CLI does, rather than each of
-//! them parsing it again.
+//! reasoning in `docs/reference-styles.md` holds — a location is a fact about a
+//! disk, so it never goes in `prov.yaml`. What this module adds is the second
+//! half shipped once: the file `prov peer add` writes, readable by any program
+//! that wants to follow the same map the CLI does, rather than each of them
+//! parsing it again.
 //!
 //! ## The file
 //!

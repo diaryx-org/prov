@@ -1074,7 +1074,7 @@ mod tests {
         assert!(err.to_string().contains("no field is declared"), "{err}");
     }
     /// A home and a devlog whose two pictures are cards under it, shown in
-    /// its body — the shape a devlog took before rows existed.
+    /// its body — the shape of a devlog that uses no rows.
     fn carded(tag: &str) -> prov_testkit::Scratch {
         let dir = tempdir(tag);
         write(
@@ -1252,7 +1252,7 @@ mod tests {
         block_on(w.demote(Path::new("rules.svg"), None, None)).unwrap();
         let text = read(&dir, "log.md");
         assert!(!text.contains("rules.svg.yaml"), "{text}");
-        // fig 7 writes the spliced row in flow form (`{content=/rules.svg …}`).
+        // fig writes the spliced row in flow form (`{content=/rules.svg …}`).
         let doc = prov_graph::Document::parse("log.md", &text).unwrap();
         assert_eq!(
             doc.meta

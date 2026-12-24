@@ -151,8 +151,8 @@ fn the_summary_counts_documents_separately_from_rows() {
     assert!(out.contains("6 document(s), 7 row(s)"), "{out}");
 }
 
-/// The union the old `group:` chain could not say: a document under every day
-/// it has a date for.
+/// A union, which a fallback chain (`first`) cannot say: a document under every
+/// day it has a date for.
 #[test]
 fn a_key_may_put_a_document_under_several_of_its_own_dates() {
     let dir = scratch("union");

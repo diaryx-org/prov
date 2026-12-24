@@ -1124,7 +1124,7 @@ mod tests {
     }
 
     /// A row is not read for links, so one carried there would be a link no
-    /// rename rewrites and no `check` sees: it is a loss, as before.
+    /// rename rewrites and no `check` sees: it is a loss.
     #[test]
     fn a_field_holding_a_link_cannot_go_onto_a_row() {
         let dir = album_tree("gather-link-field");

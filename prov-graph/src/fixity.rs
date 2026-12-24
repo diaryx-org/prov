@@ -27,7 +27,7 @@
 //! tool-agnostic, self-describing ethos the whole crate is built on.
 //!
 //! The compression function comes from `sha2` rather than being written out
-//! here. This module did once carry its own, on the reasoning that guards
+//! here. A hand-written one would follow the reasoning that guards
 //! [`exec::block_on`](crate::exec::block_on) and the journal's FNV checksum —
 //! keep the dependency surface tiny and WASM-clean. It is the one place that
 //! reasoning loses: `sha2` is pure Rust and `no_std`-capable, so it costs no
@@ -36,11 +36,9 @@
 //! dispatches to SHA-NI on x86-64 and to the ARMv8 crypto extensions on
 //! aarch64, and `stamp --all` hashes every covered file in the workspace.
 //!
-//! What does not change is that correctness here is *checked*, not trusted:
-//! SHA-256 is a fully specified, deterministic function with published test
-//! vectors, and the tests below pin this module's output to the NIST vectors
-//! and to what `sha256sum` produces — now testing the binding rather than a
-//! local compression loop, which is exactly what they are for.
+//! Correctness here is *checked*, not trusted: SHA-256 is a fully specified,
+//! deterministic function with published test vectors, and the tests below pin
+//! this module's output to the NIST vectors and to what `sha256sum` produces.
 //!
 //! ## Hashing many files
 //!
@@ -61,11 +59,10 @@ use sha2::{Digest, Sha256};
 
 /// Whether a workspace records content checksums.
 ///
-/// Not a coverage scale, though it was one — `off | attachments | all`, where
-/// `all` additionally checksummed a combined document's *body*. What a checksum
-/// covers is now read off the document's shape instead, and the shape answers
-/// better than a setting could, so all that is left to configure is whether
-/// checksums are written at all. [`covers`](Fixity::covers) is the rule and why.
+/// Not a coverage scale. What a checksum covers is read off the document's
+/// shape, and the shape answers better than a setting could, so all there is
+/// to configure is whether checksums are written at all.
+/// [`covers`](Fixity::covers) is the rule and why.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Fixity {
     /// No content checksums are recorded.
@@ -90,8 +87,8 @@ impl Fixity {
     /// and not reliably a contiguous one, since a metadata block need not sit at
     /// a file's edge and the body is then the prose from both sides of it,
     /// concatenated. There is no file to hand `sha256sum`, and no rule to state
-    /// to an outside verifier short of reimplementing prov's parser. A guarantee
-    /// that silently changed strength with the carrier is what retired the tier.
+    /// to an outside verifier short of reimplementing prov's parser. It would
+    /// be a guarantee that silently changes strength with the carrier.
     ///
     /// A **manifest node** is not covered here, and is not thereby exempt: its
     /// checksum pins the manifest document it declares, so it is recorded and
@@ -110,15 +107,14 @@ impl Fixity {
 
     /// Parse the configuration spelling; unknown values return `None`.
     ///
-    /// `attachments` is still read. It was this axis's default spelling while
-    /// coverage was tiered, so it is written into every `prov.yaml` predating
-    /// this, and it names a subset of what `on` now covers — nothing an author
-    /// asked for is lost by taking it at its word. `all` is deliberately *not*
-    /// read, though it was the other live spelling: what it asked for was body
-    /// checksums, which is precisely the thing that went away, and a workspace
-    /// that asked for them is owed the news rather than something quietly
-    /// narrower. It lands as an invalid value on a recognized axis — the default
-    /// is kept and `check` reports it, listing the spellings that remain.
+    /// `attachments` is a legacy spelling, still read: older `prov.yaml` files
+    /// carry it, and it names a subset of what `on` covers — nothing an author
+    /// asked for is lost by taking it at its word. `all`, the other legacy
+    /// spelling, is deliberately *not* read: what it asks for is body
+    /// checksums, which prov does not write, and a workspace that asks for them
+    /// is owed the news rather than something quietly narrower. It lands as an
+    /// invalid value on a recognized axis — the default
+    /// is kept and `check` reports it, listing the accepted spellings.
     pub fn from_config_str(value: &str) -> Option<Self> {
         match value {
             "off" => Some(Self::Off),
@@ -280,9 +276,9 @@ mod pool {
 
     /// The bytes each hashing thread may have waiting. Bytes queued past what
     /// the threads can take on only sit in memory, so a machine with few cores
-    /// gets a smaller budget: a two-core NAS, whose threads also lose the CPU
-    /// to everything else it runs, filled the whole of [`BUDGET`] while
-    /// covering a photo share, on 2 GB of RAM.
+    /// gets a smaller budget: a two-core NAS with 2 GB of RAM, whose threads
+    /// also lose the CPU to everything else it runs, would otherwise fill the
+    /// whole of [`BUDGET`] while covering a photo share.
     const PER_THREAD: usize = 32 * 1024 * 1024;
 
     /// The budget for a pool of `threads`.
@@ -514,8 +510,8 @@ mod tests {
         assert!(Fixity::On.covers(&separated));
         assert!(Fixity::On.covers(&sidecar));
 
-        // A combined document's hash could only cover its own parsed body. That
-        // is the coverage this axis dropped, so it is not covered at any setting.
+        // A combined document's hash could only cover its own parsed body, so
+        // it is not covered at any setting.
         let combined = parse("note.md", "---\ntitle: Note\n---\nhello\n");
         assert!(!Fixity::On.covers(&combined));
 
@@ -533,12 +529,12 @@ mod tests {
 
     #[test]
     fn reads_the_retired_default_spelling_but_not_the_retired_tier() {
-        // `attachments` named a subset of what `on` covers, so it is honored.
+        // `attachments` names a subset of what `on` covers, so it is honored.
         assert_eq!(Fixity::from_config_str("attachments"), Some(Fixity::On));
         assert_eq!(Fixity::from_config_str("on"), Some(Fixity::On));
         assert_eq!(Fixity::from_config_str("off"), Some(Fixity::Off));
-        // `all` asked for body checksums, which is the thing that went away —
-        // it is reported, not silently reinterpreted.
+        // `all` asks for body checksums, which prov does not write — it is
+        // reported, not silently reinterpreted.
         assert_eq!(Fixity::from_config_str("all"), None);
         // What is written back is always the current spelling.
         assert_eq!(Fixity::On.as_config_str(), "on");

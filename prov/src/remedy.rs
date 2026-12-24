@@ -16,8 +16,8 @@
 //!   sentence describing what it would do.
 //!
 //! [`remedies`] is the general surface: a finding may offer several, ranked, and
-//! a caller picks. [`suggest_fix`] survives as the one-answer view over it (the
-//! first non-destructive remedy) for callers that do not want to choose.
+//! a caller picks. [`suggest_fix`] is the one-answer view over it (the first
+//! non-destructive remedy) for callers that do not want to choose.
 //!
 //! **What a repair may touch.** Structure only — frontmatter, or a span a
 //! *parser* reported as a link — and never ordinary prose, and never a file.
@@ -382,10 +382,9 @@ impl fmt::Display for Fix {
 /// How much judgment a [`Remedy`] embodies — the axis that decides whether it may
 /// be applied without asking.
 ///
-/// This is what the old one-answer `suggest_fix` encoded in prose and in its
-/// `None` returns. A finding whose repair is a pure function of an authority and
-/// a finding whose repair is one of three defensible rewrites are not different
-/// in *arity*; they are different in whether anything is being **chosen**.
+/// A finding whose repair is a pure function of an authority and a finding
+/// whose repair is one of three defensible rewrites are not different in
+/// *arity*; they are different in whether anything is being **chosen**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Warrant {
     /// A pure function of an authority — configuration, a directory listing, the
@@ -502,15 +501,10 @@ impl fmt::Display for RemedyKind {
 /// One way to repair a [`Finding`] — an **offer**, carrying the [`Fix`] that
 /// performs it.
 ///
-/// The unit [`remedies`](Workspace::remedies) deals in, and the reason it
-/// replaced a `-> Option<Fix>` signature. That signature could hold one answer,
-/// so a finding with two defensible repairs got none — and the split it created
-/// tracked not a property of findings but how settled each repair was when it was
-/// written. `FixityMismatch` returned a re-stamp while its own documentation said
-/// the other arm was the thing prov cannot decide; `IdMismatch` returned "trust
-/// the registry" while "trust the document" sat implemented a few variants away;
-/// `Orphan` returned nothing at all, so the CLI hardcoded the workspace root as
-/// every orphan's parent because a batch had nowhere to ask.
+/// The unit [`remedies`](Workspace::remedies) deals in, as a list rather than
+/// an `Option<Fix>`: a signature that holds one answer has none to give for a
+/// finding with two defensible repairs. `IdMismatch` can trust the registry or
+/// trust the document; an `Orphan` can be adopted by any container above it.
 ///
 /// Remedy is the offer and [`Fix`] the commitment: a `Fix` is fully determined,
 /// which is what [`apply_fix`](Workspace::apply_fix) and the journal behind it
@@ -624,7 +618,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// nodes — so a span they report is one a parser recognized, and the
     /// objection does not reach it. A wikilink span is never in either set
     /// (twig has no wikilink concept, it only masks code), so `[[…]]` stays
-    /// diagnosis-only exactly as before.
+    /// diagnosis-only.
     async fn parsed_body_link(&self, doc: &Path, span: &Range<usize>) -> Option<ParsedBody> {
         let (_, parsed) = self.load(doc).await.ok()?;
         let image = if link::parsed_link_spans(doc, &parsed.body).contains(span) {
@@ -766,10 +760,10 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// detection's clothes, and inheriting it would make a structureless
     /// `README.md` look like a parent.
     ///
-    /// Nearest-first ordering is the whole value over the CLI's old hardcoded
-    /// root: a file dropped into `notes/2026/` almost always belongs to
-    /// `notes/2026/`'s own node, and the root is merely the last resort — which
-    /// it still is, since the walk ends there.
+    /// Nearest-first ordering is the whole value over offering the root alone:
+    /// a file dropped into `notes/2026/` almost always belongs to
+    /// `notes/2026/`'s own node, and the root is merely the last resort, since
+    /// the walk ends there.
     async fn adoptive_parents(&self, orphan: &Path) -> Vec<PathBuf> {
         let Ok((spanning, _)) = self.spanning_pair() else {
             return Vec::new();
@@ -822,9 +816,10 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// the author can drive ([`Finding::LegacyDeletionsPointer`]).
     ///
     /// Where more than one repair is defensible, they are all here and the caller
-    /// picks; see [`Remedy`] for why that replaced a single-answer signature.
+    /// picks; see [`Remedy`] for why this is not a single-answer signature.
     /// Enumeration is cheap enough to do per finding on demand — the only
-    /// candidate search is a broken link's near-match scan, one directory listing.
+    /// candidate search is a broken link's near-match scan, one directory
+    /// listing.
     pub async fn remedies(&self, finding: &Finding) -> Result<Vec<Remedy>> {
         match finding {
             Finding::MissingInverse {
@@ -865,8 +860,8 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
                 )])
             }
             // The registry is the durable, tombstone-bearing side, so it leads —
-            // but the document's claim is a real alternative, not a mistake, and
-            // `RegisterId` has always been able to honor it.
+            // but the document's claim is a real alternative, not a mistake,
+            // and `RegisterId` honors it.
             Finding::IdMismatch {
                 doc,
                 frontmatter,
@@ -929,8 +924,8 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             // `Judgment`, not `Derived`, and this is the finding that proves the
             // distinction is worth drawing: prov cannot tell an intended
             // out-of-band edit from bit-rot, so accepting the bytes is a choice
-            // being made, not a fact being restated. Its opposite — restoring from
-            // a backup or a captured event — is not offered yet.
+            // being made, not a fact being restated. Its opposite — restoring
+            // from a backup — is not offered.
             Finding::FixityMismatch { doc, actual, .. } => Ok(vec![Remedy::new(
                 RemedyKind::Restamp,
                 Warrant::Judgment,
@@ -1075,7 +1070,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             // A document on disk that the tree does not reach. The repair is to
             // attach it, and the only question is where — so every container above
             // it is offered, nearest first, rather than the workspace root by
-            // fiat as the CLI used to.
+            // fiat.
             Finding::Orphan { doc, root } => {
                 let mut parents = self.adoptive_parents(doc).await;
                 // The root is always a home, even before it has children to prove
@@ -1483,14 +1478,6 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             .map(|vocab| (store, vocab, reified)))
     }
 
-    /// A config issue's key, qualified from the *document's* root rather than the
-    /// config block's.
-    ///
-    /// [`ConfigIssue::key`](crate::config::ConfigIssue) is dotted from the block
-    /// it was found in, and prov reads two surfaces: a dedicated config document,
-    /// where the block *is* the document, and the root's inline `prov:` block,
-    /// where it is one key down. An editor addresses the file, so the prefix has
-    /// to come back before the key can be written to.
     /// The config surface in `doc` that a finding keyed `key` was reported
     /// on, and the key its block sits under in `doc` — `Some("prov")` for a
     /// root's inline block, `None` for a config document, whose whole
@@ -1508,6 +1495,14 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         }
     }
 
+    /// A config issue's key, qualified from the *document's* root rather than the
+    /// config block's.
+    ///
+    /// [`ConfigIssue::key`](crate::config::ConfigIssue) is dotted from the block
+    /// it was found in, and prov reads two surfaces: a dedicated config document,
+    /// where the block *is* the document, and the root's inline `prov:` block,
+    /// where it is one key down. An editor addresses the file, so the prefix has
+    /// to come back before the key can be written to.
     async fn config_key_path(&self, doc: &Path, key: &str) -> String {
         let inline = self
             .load(doc)
@@ -1851,8 +1846,8 @@ mod tests {
 
     #[test]
     fn a_broken_relation_link_offers_the_near_match_then_removal() {
-        // The shape the whole change exists for: two defensible repairs, ordered
-        // by which one prov would stand behind, and the destructive one last.
+        // Two defensible repairs, ordered by which one prov would stand behind,
+        // and the destructive one last.
         let dir = tempdir("remedy-broken");
         write(
             &dir,
@@ -1974,7 +1969,7 @@ mod tests {
 
     #[test]
     fn removing_the_only_entry_of_a_relation_leaves_an_empty_list() {
-        // A block list that loses its last item used to leave `links:` with
+        // A block list that loses its last item must not leave `links:` with
         // nothing under it, which YAML reads as null rather than as a list.
         let dir = tempdir("remedy-dangling-sole");
         write(
@@ -2088,9 +2083,8 @@ mod tests {
 
     #[test]
     fn an_orphan_offers_its_containers_nearest_first() {
-        // The finding the CLI used to answer with a hardcoded root. A file in
-        // `notes/` almost always belongs to `notes/`'s own node, so that is what
-        // leads; the root is the last resort, not the only one.
+        // A file in `notes/` almost always belongs to `notes/`'s own node, so
+        // that is what leads; the root is the last resort, not the only one.
         let dir = tempdir("remedy-orphan");
         write(
             &dir,
@@ -2163,9 +2157,9 @@ mod tests {
 
     #[test]
     fn an_id_mismatch_offers_both_sides_of_the_disagreement() {
-        // Two applyable fixes had existed all along; only the signature had room
-        // for one. Order still puts the registry first — it is the durable,
-        // tombstone-bearing side — but the document's claim is now reachable.
+        // Two applyable fixes, both offered. Order puts the registry first — it
+        // is the durable, tombstone-bearing side — but the document's claim is
+        // reachable.
         let dir = tempdir("remedy-idmismatch");
         write(
             &dir,
@@ -2910,9 +2904,9 @@ mod tests {
 
     #[test]
     fn autofix_matches_the_workspace_link_style() {
-        // The Adam's-Archive concern: the repair must be written in the
-        // workspace's declared style (markdown-root, titled with the parent's
-        // own title) — never a bare fifth style prov invented.
+        // The repair must be written in the workspace's declared style
+        // (markdown-root, titled with the parent's own title) — never a bare
+        // fifth style prov invented.
         let dir = tempdir("autofix-style");
         write(
             &dir,
@@ -2986,12 +2980,11 @@ mod tests {
     fn a_contested_parent_offers_a_choice_rather_than_a_single_fix() {
         // index claims a.md, but a.md already claims a *different* parent — a
         // contested containment, not a mechanical missing-inverse. There is no
-        // one right answer, which is exactly why it now yields two remedies
-        // instead of the `None` a single-answer signature had to return: settle
+        // one right answer, which is exactly why it yields two remedies: settle
         // it in this parent's favor, or let this parent let go.
         //
-        // Neither is `Derived`, so an unattended sweep still touches nothing —
-        // the old refusal survives as a warrant rather than as silence.
+        // Neither is `Derived`, so an unattended sweep touches nothing — the
+        // refusal is a warrant rather than silence.
         let dir = tempdir("autofix-contested");
         write(&dir, "index.md", "---\ncontents:\n- a.md\n---\n");
         write(&dir, "other.md", "---\ntitle: Other\n---\n");

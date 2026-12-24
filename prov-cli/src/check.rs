@@ -203,11 +203,11 @@ fn count_line(findings: &[prov::Finding]) -> String {
 /// line carries the workspace it belongs to, and the JSON shape is an array of
 /// workspaces rather than an array of findings.
 ///
-/// What this is *not* is verification of foreign references. That stays refused
-/// for the reason it always has been: a finding raised about a workspace this
-/// device cannot see is a false positive on every device that lacks it. Each
-/// workspace here is checked exactly as `prov check` checks it standing inside
-/// it — no reference crosses, only the reader.
+/// What this is *not* is verification of foreign references. That is refused: a
+/// finding raised about a workspace this device cannot see is a false positive
+/// on every device that lacks it. Each workspace here is checked exactly as
+/// `prov check` checks it standing inside it — no reference crosses, only the
+/// reader.
 ///
 /// Read-only in every peer, including the recovery `check` performs at home: a
 /// journal left by an interrupted write in *another* workspace is that
@@ -231,7 +231,8 @@ fn check_across(
     ))?;
 
     // One report per workspace reached, the origin first — whose findings are
-    // already in hand, since they are the ones this command has always printed.
+    // already in hand, since they are the ones this command prints without
+    // `--follow`.
     let mut reports: Vec<WorkspaceReport> = vec![WorkspaceReport {
         name: federation.workspaces[0].name.clone(),
         declares: federation.workspaces[0].declares.clone(),
@@ -699,9 +700,8 @@ fn cmd_check_fix(
             continue;
         }
 
-        // One remedy is a yes/no question and reads better asked as one — which
-        // is also what every finding looked like before findings could offer more
-        // than one repair. Several is a menu.
+        // One remedy is a yes/no question and reads better asked as one.
+        // Several is a menu.
         eprintln!("⚑  {finding}");
         let single = remedies.len() == 1;
         if single {
@@ -797,10 +797,9 @@ fn cmd_check_fix(
         diff.pre_existing.len()
     );
     // A repair that broke something is the one outcome a script must not miss.
-    // Outstanding findings on their own are not this run's verdict, and keep the
-    // exit code they have always had; `--ignore-warnings` narrows this verdict
-    // the way it narrows `check`'s, to what the fixes introduced that is an
-    // error.
+    // Outstanding findings on their own are not this run's verdict, and leave
+    // the exit code at success; `--ignore-warnings` narrows this verdict the
+    // way it narrows `check`'s, to what the fixes introduced that is an error.
     let verdict = verdict(&diff.introduced, ignore_warnings);
     if verdict == ExitCode::FAILURE {
         eprintln!("a fix introduced the finding(s) above — run `prov check` and review");

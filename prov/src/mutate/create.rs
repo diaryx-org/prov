@@ -444,8 +444,8 @@ mod tests {
         );
         assert!(child.contains("part_of = ../index.md"), "{child}");
         let parent = read(&dir, "index.md");
-        // fig ≥ 2.2 renders spliced containers as flow — the round-trippable
-        // inline spelling.
+        // fig renders containers spliced into figl as flow — the
+        // round-trippable inline spelling.
         assert!(parent.contains("contents = [notes/new.md]"), "{parent}");
         assert!(parent.ends_with("body\n"), "body untouched: {parent}");
         // The result validates cleanly.
@@ -534,8 +534,8 @@ mod tests {
     fn create_leaves_documents_id_free_under_registry_storage() {
         use crate::identity::Registration;
 
-        // The converse, and the behavior every existing vault keeps: ids live in
-        // the registry alone and documents stay free of `id` clutter.
+        // The converse: ids live in the registry alone and documents stay free
+        // of `id` clutter.
         let dir = tempdir("create-no-stamp");
         write(&dir, "index.md", "---\ntitle: Root\n---\n");
         let mut w = Workspace::builder(StdFs)
@@ -862,7 +862,7 @@ mod tests {
         write(&dir, "a.md", "---\ntitle: A\npart_of: index.md\n---\n");
         let mut w = hosted_registry_ws(&dir, StdFs);
 
-        // An op that succeeds without dirtying the index — the case that used to
+        // An op that succeeds without dirtying the index — the case that could
         // leave a checkpoint outstanding.
         block_on(w.convert_link_style(Path::new("a.md"), LinkStyle::PlainRelative, false)).unwrap();
 

@@ -41,8 +41,9 @@ pub struct Body {
 pub enum MetaCarrier {
     /// A frontmatter block opening a host file, with the prose body after it:
     /// `---` YAML, `+++` TOML, or `---<lang>` in any of the four formats
-    /// (`---json`, `---figl`, …). twig locates it (`twig::meta`) and keeps its
-    /// fences byte for byte on an edit.
+    /// (`---json`, `---figl`, …) — or an HTML page's `<script>` data island.
+    /// twig locates it (`twig::meta`) and keeps its fences byte for byte on an
+    /// edit.
     Fenced(MetaFormat),
     /// The entire file is the metadata (a config document); the body is empty.
     /// The format comes from the file extension.
@@ -116,12 +117,10 @@ pub fn frontmatter_carrier(format: MetaFormat) -> MetaCarrier {
 /// `WorkspaceConfig`) so a workspace stays self-describing about *how* its
 /// metadata is embedded, not just which format it is written in.
 ///
-/// Through prov 0.18 there were three more: fenced code blocks (with
-/// ```` ```endmatter ````), HTML `<script>` islands and HTML `<pre><code>`
-/// blocks, and `;;;` JSON was a delimiter. fig 6 took embedding out of fig, and
-/// twig, which locates a document's metadata now, reads frontmatter alone; a
-/// workspace config naming one of the others reads as the default, with a
-/// config finding saying so.
+/// An older workspace config may name one of three more — `code_block`,
+/// `html_script` or `html_code` — which prov does not author. It reads as the
+/// default, with a config finding saying so. A document's own `<script>`
+/// island is still read, and edited where it sits: see [`frontmatter_block`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbedStyle {
     /// Delimited frontmatter: `---` YAML, `+++` TOML, `---json`, `---figl`.
@@ -132,7 +131,7 @@ pub enum EmbedStyle {
 }
 
 impl EmbedStyle {
-    /// The `embed_type` config-document spelling for this style.
+    /// The `metadata.embed` config-document spelling for this style.
     pub fn as_config_str(self) -> &'static str {
         match self {
             EmbedStyle::Delimited => "delimited",
@@ -140,7 +139,8 @@ impl EmbedStyle {
         }
     }
 
-    /// Parse an `embed_type` config value. Unknown → `None` (keep the default).
+    /// Parse a `metadata.embed` config value. Unknown → `None` (keep the
+    /// default).
     pub fn from_config_str(value: &str) -> Option<Self> {
         Some(match value {
             "delimited" => EmbedStyle::Delimited,
@@ -241,8 +241,8 @@ pub struct Document {
 impl Document {
     /// Parse a document from its full text.
     ///
-    /// If `path` has a config extension (`.yaml`, `.yml`, `.json`, `.fig`,
-    /// `.figl`), the entire text is the metadata and the body is empty.
+    /// If `path` has a config extension (`.yaml`, `.yml`, `.json`, `.toml`,
+    /// `.fig`, `.figl`), the entire text is the metadata and the body is empty.
     /// Otherwise the document's frontmatter is located by twig
     /// ([`frontmatter_block`]) — `---` YAML, `+++` TOML, or `---<lang>` — and
     /// parsed in the format its fence names. If there is no (well-formed) block, `meta`
@@ -264,8 +264,8 @@ impl Document {
             Some((carrier, block, before, after)) => (
                 meta::parse_value(block, carrier.format())?,
                 // Both host sides, in file order. Frontmatter leaves `before`
-                // empty; keeping the join is what keeps `body` honest should a
-                // block ever sit mid-document again.
+                // empty; an HTML page's `<script>` island may not, and the
+                // join is what keeps `body` honest then.
                 [before, after].concat(),
                 Some(carrier),
             ),
@@ -288,9 +288,9 @@ impl Document {
     /// builds its owned, parsed [`Value`] from.
     ///
     /// The body comes back in **two** pieces because a block need not sit at an
-    /// edge. Frontmatter always leaves `body_before` empty today, but through
-    /// prov 0.18 an HTML `<script>` island could sit below a `<head>`, and a
-    /// caller splicing text back together wants the two sides separate, since
+    /// edge. Frontmatter always leaves `body_before` empty, but an HTML
+    /// `<script>` island may sit below a `<head>`, and a caller splicing text
+    /// back together wants the two sides separate, since
     /// only their offsets say where the block sat. Concatenated in order they
     /// are [`Document::body`].
     ///
@@ -298,7 +298,7 @@ impl Document {
     /// no split to offer, since its entire text already is the metadata; a
     /// caller steering by path extension (as `parse` does via
     /// [`whole_file_format`]) should check that first. Returns `None` when
-    /// `text` opens no frontmatter, or its opening fence has no matching
+    /// `text` has no such block, or its opening fence has no matching
     /// close (an unterminated fence degrades to "no metadata", matching
     /// `parse`).
     ///
@@ -496,9 +496,9 @@ mod tests {
         assert_eq!(doc.carrier, Some(MetaCarrier::Fenced(MetaFormat::Toml)));
     }
 
-    /// The archetypes fig 5 read and twig does not are prose now: a document
-    /// carrying one reads as having no metadata, its whole text the body. An
-    /// HTML `<script>` data island is not among them: twig reads it again.
+    /// The archetypes twig does not read are prose: a document carrying one
+    /// reads as having no metadata, its whole text the body. An HTML
+    /// `<script>` data island is not among them: twig reads it.
     #[test]
     fn the_retired_archetypes_read_as_prose() {
         for text in [
@@ -590,7 +590,7 @@ mod tests {
             );
         }
         assert_eq!(EmbedStyle::from_config_str("nonsense"), None);
-        // The styles twig does not read are no longer spellings.
+        // The styles prov does not author are not spellings.
         for retired in ["code_block", "html_script", "html_code"] {
             assert_eq!(EmbedStyle::from_config_str(retired), None);
         }

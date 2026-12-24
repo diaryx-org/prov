@@ -110,9 +110,8 @@ pub use title::{TitleIndex, TitleMatch};
 ///
 /// [`content`] uses twig to answer prov's own two questions — render a body to
 /// HTML ([`render_html`]) and find the spans a parser calls code
-/// ([`code_spans`]) — and both hand back plain strings and offsets. That is the
-/// whole of what prov needs, and for a long time it was the whole of what
-/// anyone could reach: twig was an implementation detail with no path out.
+/// ([`code_spans`]) — and both hand back plain strings and offsets. That is
+/// the whole of what prov needs.
 ///
 /// It is re-exported because the consumers this crate was built for — a
 /// language server, a static renderer, a browser viewer — need the *tree*, not
@@ -125,14 +124,14 @@ pub use title::{TitleIndex, TitleMatch};
 /// parses with — two AST vocabularies in one build, disagreeing silently about
 /// what a document is.
 ///
-/// **This makes `twig-doc` a public dependency**, which is a real cost and the
-/// reason it was not done sooner: twig's major version is now part of prov's
-/// semver contract, so a new twig major is a breaking change for prov whether or not
-/// prov's own surface moves. Accepted deliberately — the alternative is not
-/// "no coupling", it is the same coupling spelled separately by every
-/// downstream crate and enforced by nobody.
+/// **This makes `twig-doc` a public dependency**, which is a real cost: twig's
+/// major version is part of prov's semver contract, so a new twig major is a
+/// breaking change for prov whether or not prov's own surface moves. Accepted
+/// deliberately — the alternative is not "no coupling", it is the same
+/// coupling spelled separately by every downstream crate and enforced by
+/// nobody.
 ///
-/// twig 6 gave each grammar a crate of its own, so the three prov parses bodies
+/// Each grammar is a crate of its own, so the three prov parses bodies
 /// in are re-exported beside it for the same reason: a format handle from a
 /// second copy of `twig-markdown` would name a language this twig never
 /// registered.

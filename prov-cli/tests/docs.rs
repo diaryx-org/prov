@@ -238,7 +238,7 @@ fn body_column_is_prov_s_reading_of_the_prose_and_null_where_there_is_none() {
 }
 
 /// Without `--body` the key is absent, not `null`: a consumer of the plain
-/// census sees the row it always saw.
+/// census sees nothing of the flag.
 #[test]
 fn body_column_is_absent_unless_asked_for() {
     let dir = vault("nobody");
