@@ -11,11 +11,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The read core, and the only dependency. A view selects, groups and orders
+# The read core. A view selects, groups and orders
 # documents that already exist; it has no business creating or editing one, and
-# depending on `prov-graph` rather than `prov-store`/`prov` means it *cannot* —
-# the same structural guarantee the `prov-store` split bought, for the same
-# reason.
+# depending on `prov-graph` rather than `prov-store`/`prov` means it *cannot*:
+# the split between the two is what makes that structural.
 prov-graph = { workspace = true, default-features = false }
 # The grains a view's `year`/`month`/`day`/`initial` functions cut by, and the
 # EDTF reading a calendar grain goes through. Shared with `prov-filing`, which

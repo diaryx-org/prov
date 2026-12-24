@@ -4,8 +4,8 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    # The shared dev shell: the pinned Rust toolchain and git-cliff. fig (7)
-    # and twig (6) are pure Rust, so prov's build needs nothing else.
+    # The shared dev shell: the pinned Rust toolchain and git-cliff. fig and
+    # twig are pure Rust, so prov's build needs nothing else.
     diaryx-nix.url = "github:diaryx-org/nix";
     diaryx-nix.inputs.nixpkgs.follows = "nixpkgs";
   };

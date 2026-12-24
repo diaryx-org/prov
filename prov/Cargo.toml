@@ -21,10 +21,6 @@ publish.workspace = true
 prov-graph = { workspace = true, default-features = false }
 prov-store = { workspace = true, default-features = false }
 
-# Identity registration policies and opaque ID minting.
-
-# Content fixity policy, digests, and the device-local stat-validated cache.
-
 # Pure workspace policy, codecs, diagnostics, and controlled vocabularies.
 prov-config = { workspace = true, default-features = false }
 
@@ -49,24 +45,13 @@ prov-exports = { workspace = true, default-features = false }
 # Crash-atomic staged filesystem changes and write-ahead recovery.
 fs-transaction = { workspace = true }
 
-
-# Embedded-metadata backend. fig is a Zig-backed parser/editor (its build.rs
-# runs `zig build`). The value tree is prov's common currency. Which format
-# backends fig compiles in is governed by prov's features below.
+# Embedded-metadata backend. The value tree is prov's common currency.
 fig.workspace = true
-# Field-type vocabulary for `fields.<name>.type` — see `src/config.rs`.
+# Field-type vocabulary for `fields.<name>.type` — see `prov-config/src/config.rs`.
 fig-schema.workspace = true
 # The repair a `MalformedDate` finding offers: prose read as EDTF, or nothing.
 # See `src/remedy.rs`.
 edtf-normalize.workspace = true
-indexmap.workspace = true
-thiserror.workspace = true
-
-# Body-prose parsing (Djot/Markdown) — see `src/content.rs`. Zig-backed (its
-# build.rs runs `zig build`, same shape as `fig`), so building prov needs
-# the Zig toolchain. A required dependency: body rendering and code-aware
-# link scanning are always available, not gated behind a feature.
-twig-doc.workspace = true
 
 [dev-dependencies]
 prov-testkit = { workspace = true }
@@ -79,7 +64,7 @@ prov-testkit = { workspace = true }
 #
 # Dev-only on purpose: it is the one place a dependency costs a downstream
 # consumer nothing, which is why it does not answer to the same
-# hand-roll-it-yourself rule as `fixity`'s SHA-256 or `backup`'s ZIP.
+# hand-roll-it-yourself rule as `backup`'s ZIP.
 proptest = "1"
 
 [features]

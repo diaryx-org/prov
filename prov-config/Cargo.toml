@@ -27,8 +27,6 @@ prov-filing = { workspace = true, default-features = false }
 prov-exports = { workspace = true, default-features = false }
 fig.workspace = true
 fig-schema.workspace = true
-indexmap.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 proptest = "1"

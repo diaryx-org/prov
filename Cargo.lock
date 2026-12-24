@@ -829,7 +829,6 @@ dependencies = [
  "fig",
  "fig-schema",
  "fs-transaction",
- "indexmap",
  "proptest",
  "prov-config",
  "prov-exports",
@@ -839,8 +838,6 @@ dependencies = [
  "prov-store",
  "prov-testkit",
  "prov-views",
- "thiserror",
- "twig-doc",
 ]
 
 [[package]]
@@ -862,13 +859,11 @@ version = "0.18.0"
 dependencies = [
  "fig",
  "fig-schema",
- "indexmap",
  "proptest",
  "prov-exports",
  "prov-filing",
  "prov-graph",
  "prov-views",
- "thiserror",
 ]
 
 [[package]]

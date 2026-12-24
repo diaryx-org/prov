@@ -14,7 +14,7 @@ publish.workspace = true
 # The read core. An export *plans* which documents leave; nothing about
 # planning writes a byte, and depending on `prov-graph` rather than
 # `prov-store`/`prov` means it cannot — the same structural guarantee
-# `prov-views` bought, needed here more: a crate whose whole job is a
+# `prov-views` has, needed here more: a crate whose whole job is a
 # disclosure boundary should not link an editor.
 prov-graph = { workspace = true, default-features = false }
 # The view format and its selector. An export may name a view to arrange what

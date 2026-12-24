@@ -21,31 +21,24 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-# Embedded-metadata backend. fig is a pure-Rust parser/editor (since 7.0; it
-# was Zig-backed through 6.x). The value tree is prov's common currency.
+# Embedded-metadata backend. fig is a pure-Rust parser/editor. The value tree is
+# prov's common currency.
 #
-# fig's core names no language (6.0): every format is a crate that registers
+# fig's core names no language: every format is a crate that registers
 # with it. prov reads and writes the four a document's metadata is written in
 # most — YAML, JSON, TOML and figl — which are also the four `twig-doc`'s
-# `fig` feature brings, so they are always compiled in and there are no
-# per-format features any more. `prov_graph::MetaFormat` is prov's closed name
+# `fig` feature brings, so they are always compiled in, with no feature per
+# format. `prov_graph::MetaFormat` is prov's closed name
 # for them; it turns into a `fig::Format` handle (registering the language on
 # first use) wherever fig is asked to parse or print.
 #
-# **7.0 is the floor**, and 6.0 is the release that moved things:
-#
-# - Embedding left fig. `fig::Embed`, `EmbedType`, `fig::detect` and
-#   `Embed::retype` are gone; a document's frontmatter is located and spliced
-#   by twig (`twig::meta`, below), and prov reads only the archetypes twig
-#   reads: `---` YAML, `+++` TOML and `---<lang>` frontmatter.
+# - Embedding is not fig's: a document's frontmatter is located and spliced by
+#   twig (`twig::meta`, below), and prov reads only the archetypes twig reads:
+#   `---` YAML, `+++` TOML and `---<lang>` frontmatter.
 # - `fig::Format` is a per-process handle found by name, not an enum, and the
 #   native dialect is named `figl` (`fig` is no format's name).
-# - `ExtKind::PlistData` became `ExtKind::Data`.
-#
-# Earlier floors still hold through these: 2.5.3's block-seeded ancestors on
-# a splice (which `set_meta_in_text` relies on to write a nested value in one
-# step), 3.0's `#[non_exhaustive]` FFI-mirroring enums, and 3.1's accessors
-# on `fig::Value`.
+# - `set_meta_in_text` relies on a splice seeding block-style ancestors, which is
+#   what lets it write a nested value in one step.
 fig = { version = "7", features = ["derive", "indexmap"] }
 fig-yaml = { version = "7", default-features = false, features = ["fig"] }
 fig-json = { version = "7", default-features = false, features = ["fig"] }
@@ -63,7 +56,7 @@ thiserror = "2.0"
 # Body-prose parsing (Djot/Markdown/HTML) — prov's body-parser dependency (see
 # `prov-graph/src/content.rs`) — and, through its default `fig` feature,
 # `twig::meta`, which locates a document's frontmatter and splices fig's
-# editor back into it. twig 6 is pure Rust, and like fig its core names no
+# editor back into it. twig is pure Rust, and like fig its core names no
 # language: each one prov parses a body in is a crate of its own, registered
 # on first use.
 twig-doc = "7.1"
@@ -74,7 +67,7 @@ twig-html = "7.1"
 # Opaque document-ID minting: NOID xdigit alphabet + NOID check character
 # over a seeded PRNG. Prov supplies its own seed (uniqueness is enforced by
 # rejection against the index, not entropy), so the dependency-free default —
-# no `os`/`js` features — is all it needs. See `prov/src/identity.rs`.
+# no `os`/`js` features — is all it needs. See `prov-graph/src/identity.rs`.
 moid = "1"
 
 # Dates as an archive writes them. EDTF (ISO 8601-2, the Library of Congress
@@ -87,19 +80,18 @@ moid = "1"
 # `edtf-normalize` is the repair: a deterministic reading of date prose
 # (`May 1943` → `1943-05`, `c. 1913` → `1913~`) that reports ambiguity rather
 # than guessing, which is what a `check` remedy is allowed to be.
+edtf-core = "1.2"
+edtf-normalize = "1.2"
+# What a view's `where:` and `key:` are written in.
 cel = "0.14"
 # Room on the stack for `cel`, whose parser and interpreter recurse far deeper
 # than a host thread may allow — see `prov-views/src/stack.rs`. `maybe_grow`
 # costs a check when the thread has room. Not built for wasm, which has one
 # stack and nothing to switch to.
 stacker = "0.1"
-edtf-core = "1.2"
-edtf-normalize = "1.2"
 
-# SHA-256, for `prov_graph::fixity`. Fixity used to carry its own scalar
-# implementation alongside the one a dependency already pulled in, which meant
-# two SHA-256s in one binary and only one of them reaching SHA-NI / the ARMv8
-# crypto extensions. This is the one that does.
+# SHA-256, for `prov_graph::fixity`. It reaches SHA-NI and the ARMv8 crypto
+# extensions, which a scalar implementation of prov's own would not.
 #
 # Pure Rust and `no_std`-capable, so it costs no build toolchain and compiles on
 # `wasm32-unknown-unknown` like the rest of the workspace.
@@ -108,7 +100,7 @@ sha2 = "0.11.0"
 # `parallel` feature. See prov-graph's manifest.
 rayon = "1.12"
 # The hasher behind `prov_graph::hash`'s maps and sets keyed by path: a walk
-# asks them once per link per document, and std's SipHash was a twentieth of
+# asks them once per link per document, and std's SipHash would be a twentieth of
 # a `check`. Pure Rust, no dependencies and no build script; seeded per
 # process, so still not predictable from outside.
 foldhash = "0.2"
@@ -125,8 +117,8 @@ prov-graph = { path = "prov-graph", version = "0.18.0", default-features = false
 # The write halves of those ports: `Storage`, the metadata editor, the ID registries.
 prov-store = { path = "prov-store", version = "0.18.0", default-features = false }
 # Crash-atomic staged filesystem changes and write-ahead recovery, and the
-# filesystem port everything here is generic over. Lifted out of this workspace
-# and published on its own, because none of it knows what a document is: it
+# filesystem port everything here is generic over. A crate of its own because none
+# of it knows what a document is: it
 # stages a set of file operations, lands them all-or-nothing, and rolls a
 # write-ahead journal forward after a crash. Zero dependencies, so it costs the
 # build nothing but itself.

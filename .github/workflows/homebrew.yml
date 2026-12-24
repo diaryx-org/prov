@@ -1,8 +1,8 @@
 name: Release
 # What a release ships: the `prov` CLI to Homebrew and a WASI build. (There is
 # no registry half — prov is consumed from git, not crates.io — and the notes on
-# the release itself are written from the laptop that cut the tag, and are no
-# longer a job here.)
+# the release itself are written from the laptop that cut the tag, not by a job
+# here.)
 # The build/attach/render/push mechanics are shared with twig,
 # fig, and moid and live in diaryx-org/.github; only what makes prov different is
 # below.
