@@ -1405,3 +1405,29 @@ fn prompt_config_language(embed: EmbedStyle) -> std::io::Result<MetaFormat> {
     }
     select.interact()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_root_extensions_are_the_ones_the_library_reads() {
+        for ext in ROOT_EXTS {
+            let root = PathBuf::from(format!("index.{ext}"));
+            assert!(ContentFormat::from_extension(&root).is_some(), "{ext}");
+        }
+        for format in [
+            ContentFormat::Markdown,
+            ContentFormat::Djot,
+            ContentFormat::Html,
+        ] {
+            assert!(ROOT_EXTS.contains(&format.extension()));
+        }
+        for ext in META_EXTS {
+            assert!(Format::from_extension(ext).is_some(), "{ext}");
+        }
+        for format in Format::ALL {
+            assert!(META_EXTS.contains(&format.extension()));
+        }
+    }
+}

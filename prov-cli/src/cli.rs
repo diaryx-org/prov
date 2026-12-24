@@ -900,8 +900,8 @@ pub(crate) enum Command {
     /// in a different language (`yaml` / `json` / `toml` / `fig`), keeping its
     /// embedding shape; `metadata.embed` takes only `delimited`, the shape every
     /// block already has, so it changes nothing. Both preserve every value
-    /// (comments do not survive a block rewrite). The fifth, `content_format` (`markdown` / `djot` / `html`),
-    /// transcodes the body prose — and, because a body's grammar is declared by
+    /// (comments do not survive a block rewrite). The fifth, `content_format`
+    /// (`markdown` / `djot` / `html`), transcodes the body prose — and, because a body's grammar is declared by
     /// its file extension, renames the file (`notes.md` → `notes.dj`) and
     /// retargets every inbound link to it. Converting to or from `html` is
     /// lossy and needs `-f`. Per file by default (DESIGN §8) — a document's
@@ -1883,6 +1883,16 @@ mod tests {
             DEFAULT_FOLLOW_DEPTH.parse::<usize>().unwrap(),
             prov::crossing::DEFAULT_DEPTH
         );
+    }
+
+    #[test]
+    fn an_identity_flag_is_spelled_as_the_config_value() {
+        for arg in IdentityArg::value_variants() {
+            let mut meta = prov::Mapping::new();
+            meta.insert("identity".into(), prov::Value::String(arg.label().into()));
+            let config = prov::WorkspaceConfig::from_meta(&prov::Value::Mapping(meta));
+            assert_eq!(config.identity, arg.registration(), "{}", arg.label());
+        }
     }
 
     #[test]

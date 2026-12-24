@@ -71,9 +71,6 @@ use crate::cli::PeerAction;
 use crate::session::{Session, find_root_quiet, find_root_quiet_at};
 use crate::{AnyError, CmdResult};
 
-/// The file's name inside whichever directory holds it.
-const FILE: &str = "peers";
-
 static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
 
 /// Resolve where this invocation reads and writes the peer map. Called once,
@@ -83,30 +80,10 @@ static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// device-local settings behave alike:
 ///
 /// 1. `--peers <FILE>`
-/// 2. `PROV_PEERS`
-/// 3. `XDG_CONFIG_HOME/prov/peers` — honored on every platform, because a user
-///    who has set it has said where config data goes
-/// 4. `~/Library/Application Support/prov/peers` on macOS, `~/.config/prov/peers`
-///    elsewhere
-/// 5. nothing, if none of those can be determined — there are simply no peers
+/// 2. the library's [`prov::peers::default_path`], so any other program that
+///    follows the map reads the same file
 pub(crate) fn init(flag: Option<PathBuf>) {
-    let path = flag
-        .or_else(|| std::env::var_os("PROV_PEERS").map(PathBuf::from))
-        .or_else(|| {
-            std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join("prov").join(FILE))
-        })
-        .or_else(|| {
-            let home = std::env::var_os("HOME").map(PathBuf::from)?;
-            Some(if cfg!(target_os = "macos") {
-                home.join("Library/Application Support/prov").join(FILE)
-            } else {
-                home.join(".config/prov").join(FILE)
-            })
-        });
-    let _ = PATH.set(path);
+    let _ = PATH.set(flag.or_else(prov::peers::default_path));
 }
 
 /// The peer-map file in use, or `None` when this invocation has nowhere to keep

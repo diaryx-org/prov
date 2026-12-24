@@ -46,7 +46,7 @@ use prov_graph::meta::{Mapping, Value};
 use prov_store::fs::Storage;
 use prov_store::index::IndexStore;
 
-use crate::config::{ROOT_CONFIG_KEY, WorkspaceConfig};
+use crate::config::{ROOT_CONFIG_KEY, WorkspaceConfig, deep_merge};
 use crate::identity::IdentityPolicy;
 use crate::workspace::Workspace;
 
@@ -321,20 +321,6 @@ fn lookup<'a>(map: &'a Mapping, key: &str) -> Option<&'a Value> {
     match key.split_once('.') {
         None => map.get(key),
         Some((head, tail)) => map.get(head).and_then(Value::as_mapping)?.get(tail),
-    }
-}
-
-/// Recursively overlay `overlay` onto `base`: a mapping-valued key present in
-/// both merges key by key; every other key is replaced. What the CLI does to
-/// see the two config homes as one surface, done here for the same reason.
-fn deep_merge(base: &mut Mapping, overlay: &Mapping) {
-    for (key, value) in overlay {
-        match (base.get_mut(key), value) {
-            (Some(Value::Mapping(inner)), Value::Mapping(over)) => deep_merge(inner, over),
-            _ => {
-                base.insert(key.clone(), value.clone());
-            }
-        }
     }
 }
 

@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use prov::config::deep_merge;
 use prov::{
     Document, Mapping, MetaFormat as Format, StdFs, Value, Workspace, block_on, edit, meta,
 };
@@ -172,23 +173,6 @@ fn drop_keys(map: &Mapping, keys: &KeySet) -> Mapping {
         .filter(|(k, _)| !keys.contains(k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
-}
-
-/// Recursively overlay `overlay` onto `base`: a mapping-valued key present in both
-/// merges key-by-key; every other key is replaced. The deep counterpart of
-/// `Mapping::extend`, so `references: { notation }` in one home and
-/// `references: { target }` in the other combine rather than clobber.
-fn deep_merge(base: &mut Mapping, overlay: &Mapping) {
-    for (key, value) in overlay {
-        match (base.get_mut(key), value) {
-            (Some(Value::Mapping(base_inner)), Value::Mapping(overlay_inner)) => {
-                deep_merge(base_inner, overlay_inner);
-            }
-            _ => {
-                base.insert(key.clone(), value.clone());
-            }
-        }
-    }
 }
 
 /// Rewrite the root's `prov:` block to `keep` its non-policy fields only (the

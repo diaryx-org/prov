@@ -60,8 +60,8 @@ pub const PEER_FILE_ENV: &str = "PROV_PEERS";
 
 /// Where this device keeps its peer file, when that can be determined.
 ///
-/// The order is the CLI's, so every program following the map reads the same
-/// one:
+/// The CLI asks this too, after its own `--peers` flag, so every program
+/// following the map reads the same one:
 ///
 /// 1. [`PEER_FILE_ENV`] (`PROV_PEERS`)
 /// 2. `XDG_CONFIG_HOME/prov/peers` — honoured on every platform, because a user

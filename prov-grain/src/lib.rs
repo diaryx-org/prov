@@ -26,4 +26,4 @@ pub mod grain;
 mod scalar;
 
 pub use grain::{GRAINS, Grain};
-pub use scalar::{scalar_text, scalar_texts};
+pub use scalar::{humanize, scalar_text, scalar_texts};

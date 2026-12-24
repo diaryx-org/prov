@@ -11,6 +11,9 @@ pub mod now;
 pub mod upgrade;
 pub mod vocabulary;
 
+use prov_graph::meta::Mapping;
+use prov_graph::meta::Value;
+
 pub use config::{
     About, ActorBinding, ConfigIssue, ConfigIssueKind, ConfirmationBinding, FIELD_TYPES, FieldSpec,
     Fixity, IdStorage, OpenClosed, PAYLOAD_TYPE, ROOT_CONFIG_KEY, RelationDef, RelationStyleConfig,
@@ -27,6 +30,23 @@ pub use vocabulary::{Term, Vocabulary};
 /// to the crate-private edit-distance implementation.
 pub fn nearest_vocabulary_term(key: &str, candidates: &[String]) -> Option<String> {
     textdist::nearest_owned(key, candidates)
+}
+
+/// Recursively overlay `overlay` onto `base`: a mapping-valued key present in both
+/// merges key-by-key; every other key is replaced. The deep counterpart of
+/// `Mapping::extend`, so `references: { notation }` in one config home and
+/// `references: { target }` in the other combine rather than clobber.
+pub fn deep_merge(base: &mut Mapping, overlay: &Mapping) {
+    for (key, value) in overlay {
+        match (base.get_mut(key), value) {
+            (Some(Value::Mapping(base_inner)), Value::Mapping(overlay_inner)) => {
+                deep_merge(base_inner, overlay_inner);
+            }
+            _ => {
+                base.insert(key.clone(), value.clone());
+            }
+        }
+    }
 }
 
 /// Whether two strings are within the typo threshold used by diagnostics.

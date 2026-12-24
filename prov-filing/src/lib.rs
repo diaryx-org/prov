@@ -77,7 +77,7 @@ pub use prov_graph::kind::{ATTACHMENT_KINDS, RECORD_KINDS, RecordKind};
 use prov_graph::meta::{Mapping, Value};
 
 pub use prov_grain::Grain;
-use prov_grain::scalar_texts;
+use prov_grain::{humanize, scalar_texts};
 
 /// The config block filing entries are declared in.
 pub const FILING_KEY: &str = "filing";
@@ -158,7 +158,8 @@ pub enum NestRoute {
     /// The index *titles* to file under, coarsest first, below the entry's
     /// [`under`](FilingSpec::under) — `["2026", "2026-07"]` — which is exactly
     /// what prov's route addressing takes, so nothing outside prov assembles a
-    /// path. An index that does not exist yet is `Workspace::file`'s to make. Empty for an entry that files flat.
+    /// path. An index that does not exist yet is `Workspace::file`'s to make.
+    /// Empty for an entry that files flat.
     Titles(Vec<String>),
     /// The link the record's own field carries, as written. The record files
     /// under whatever it resolves to — by path, by `id:`, or by title — and
@@ -451,24 +452,6 @@ fn field_chain(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// `daily_entries` → `Daily entries`: a key is written for a file, a label for
-/// a person. The same rule a view's label falls back to.
-fn humanize(key: &str) -> String {
-    let mut words = key.split(['_', '-']).filter(|w| !w.is_empty());
-    let Some(first) = words.next() else {
-        return key.to_string();
-    };
-    let mut out = first.to_string();
-    if let Some(c) = out.get_mut(0..1) {
-        c.make_ascii_uppercase();
-    }
-    for word in words {
-        out.push(' ');
-        out.push_str(&word.to_lowercase());
-    }
-    out
-}
-
 fn non_empty(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?.trim();
     (!text.is_empty()).then(|| text.to_string())
@@ -727,6 +710,13 @@ mod tests {
                 },
             }]
         );
+    }
+
+    #[test]
+    fn the_words_a_near_miss_is_offered_are_the_ones_that_parse() {
+        let kinds = [RECORD_KINDS, &[ATTACHMENT_KINDS]].concat();
+        assert_eq!(KIND_WORDS, kinds);
+        assert_eq!(NESTS, [prov_grain::GRAINS, &["ref"]].concat());
     }
 
     #[test]

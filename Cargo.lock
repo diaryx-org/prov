@@ -870,6 +870,7 @@ dependencies = [
 name = "prov-exports"
 version = "0.18.0"
 dependencies = [
+ "prov-grain",
  "prov-graph",
  "prov-testkit",
  "prov-views",

@@ -49,6 +49,7 @@
 //! anything runs; reading has no invariant, and keeping the two apart is what
 //! lets a view be a query.
 
+pub use prov_grain::humanize;
 use prov_graph::meta::{Mapping, Value};
 
 use crate::expr::{Expression, ExpressionError};
@@ -178,24 +179,6 @@ pub(crate) fn is_retired(map: &Mapping) -> bool {
 fn non_empty(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?.trim();
     (!text.is_empty()).then(|| text.to_string())
-}
-
-/// `daily_entries` → `Daily entries`: a key is written for a file, a label for
-/// a person.
-pub fn humanize(key: &str) -> String {
-    let mut words = key.split(['_', '-']).filter(|w| !w.is_empty());
-    let Some(first) = words.next() else {
-        return key.to_string();
-    };
-    let mut out = first.to_string();
-    if let Some(c) = out.get_mut(0..1) {
-        c.make_ascii_uppercase();
-    }
-    for word in words {
-        out.push(' ');
-        out.push_str(&word.to_lowercase());
-    }
-    out
 }
 
 /// Read every `views.<name>` entry out of a config surface's `views:` block,

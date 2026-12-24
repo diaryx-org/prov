@@ -1,5 +1,5 @@
 //! The text a value *says* — what a group key, a grain and a filing route all
-//! read.
+//! read — and the label a config key falls back to.
 
 use prov_graph::meta::Value;
 
@@ -27,4 +27,22 @@ pub fn scalar_text(value: &Value) -> Option<String> {
         Value::Null | Value::Sequence(_) | Value::Mapping(_) => return None,
     };
     (!text.is_empty()).then_some(text)
+}
+
+/// `daily_entries` → `Daily entries`: a key is written for a file, a label for
+/// a person.
+pub fn humanize(key: &str) -> String {
+    let mut words = key.split(['_', '-']).filter(|w| !w.is_empty());
+    let Some(first) = words.next() else {
+        return key.to_string();
+    };
+    let mut out = first.to_string();
+    if let Some(c) = out.get_mut(0..1) {
+        c.make_ascii_uppercase();
+    }
+    for word in words {
+        out.push(' ');
+        out.push_str(&word.to_lowercase());
+    }
+    out
 }

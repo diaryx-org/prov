@@ -174,8 +174,9 @@ fn days_of(text: &str) -> Option<i64> {
     Some(era * 146_097 + doe - 719_468)
 }
 
-/// Days since 1970-01-01 → (year, month, day), the inverse of [`days_of`].
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+/// Days since 1970-01-01 → (year, month, day), by Howard Hinnant's
+/// civil-calendar algorithm: exact for the whole proleptic Gregorian range.
+pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

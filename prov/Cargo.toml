@@ -30,7 +30,7 @@ prov-views = { workspace = true, default-features = false }
 
 # The filing format and its router. Re-exported at `prov::filing`; prov itself
 # never files a record on its own (a frontend acts on a route through
-# `plan_route`), but the axis is config and config is read here.
+# `Workspace::file`), but the axis is config and config is read here.
 prov-filing = { workspace = true, default-features = false }
 
 # Grains, shared by views and filing. Re-exported at `prov::grain`; `check`

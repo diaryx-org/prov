@@ -21,6 +21,9 @@ prov-graph = { workspace = true, default-features = false }
 # leaves; the composition is retain-only (see `plan`), so this dependency can
 # narrow an export but is structurally unable to widen one.
 prov-views = { workspace = true, default-features = false }
+# How a field's value is read as text: the reading views group by, so a field
+# means one thing to a gate and to a view.
+prov-grain = { workspace = true, default-features = false }
 
 [dev-dependencies]
 prov-testkit = { workspace = true }

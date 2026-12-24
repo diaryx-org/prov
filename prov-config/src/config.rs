@@ -573,7 +573,8 @@ pub struct WorkspaceConfig {
     /// The metadata format new documents get when they inherit no parent block
     /// — a *default* for authoring, never a workspace constraint (§7).
     pub default_embed_format: prov_graph::MetaFormat,
-    /// How that metadata is *embedded* — frontmatter, or a separate sidecar. Together with `default_embed_format`
+    /// How that metadata is *embedded* — frontmatter, or a separate sidecar.
+    /// Together with `default_embed_format`
     /// it selects the carrier a fresh root/document is authored in; recorded so
     /// the workspace is self-describing about its embedding convention. Like
     /// `default_embed_format`, an authoring default rather than a constraint:
