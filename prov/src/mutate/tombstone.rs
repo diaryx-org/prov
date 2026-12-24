@@ -281,9 +281,20 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         let (records, log_title, part_of) = self.read_log(&log, &log_doc)?;
 
         let from_str = from.to_string_lossy();
+        // A path can be in the log more than once: deleted, given to a new
+        // document, and deleted again. The record is the one naming the id of
+        // the document now at `from`; when none does, or nothing is there, the
+        // newest, which the last delete of this path wrote.
+        let back = self.returned_id(&from, None).await?;
+        let here = |r: &Value| r.get("from").and_then(Value::as_str) == Some(from_str.as_ref());
+        let names_it = |r: &Value| {
+            back.is_some()
+                && r.get("id").and_then(Value::as_str) == back.as_ref().map(|id| id.0.as_str())
+        };
         let pos = records
             .iter()
-            .position(|r| r.get("from").and_then(Value::as_str) == Some(from_str.as_ref()))
+            .rposition(|r| here(r) && names_it(r))
+            .or_else(|| records.iter().rposition(here))
             .ok_or_else(|| {
                 Error::Structure(format!("{} is not in the deletion log", from.display()))
             })?;
@@ -703,6 +714,35 @@ mod tests {
             text.contains("b7k2m"),
             "names the id the record expects: {text}"
         );
+    }
+
+    #[test]
+    fn a_path_deleted_twice_restores_whichever_document_came_back() {
+        // Two documents in turn at one path, each deleted: two records for it.
+        // Whichever file is put back, the record spent is that document's.
+        for (back, other) in [("b7k2m", "c8m3n"), ("c8m3n", "b7k2m")] {
+            let dir = tempdir("restore-path-reused");
+            write(&dir, "index.md", "---\ntitle: Home\n---\n");
+            let text = |id: &str| {
+                format!("---\ntitle: Note {id}\npart_of: index.md\nid: {id}\n---\nbody\n")
+            };
+            let mut w = id_ws(&dir);
+            for id in ["b7k2m", "c8m3n"] {
+                write(&dir, "note.md", text(id));
+                w.index_mut()
+                    .register(&prov_graph::identity::Id(id.into()), Path::new("note.md"));
+                block_on(w.delete(Path::new("note.md"), false)).unwrap();
+            }
+
+            write(&dir, "note.md", text(back));
+            block_on(w.restore(Path::new("note.md"), Path::new("index.md"))).unwrap();
+
+            let index = read(&dir, "index.md");
+            assert!(index.contains(back), "the parent links it again: {index}");
+            let log = read(&dir, "deletions/index.yaml");
+            assert!(!log.contains(back), "its record is spent: {log}");
+            assert!(log.contains(other), "the other's is kept: {log}");
+        }
     }
 
     #[test]
