@@ -4,8 +4,8 @@
 //! in a linked workspace: the spanning relation and its inverse live in *other*
 //! documents, and every touched link must keep pointing at the truth. Each op
 //! here computes the full set of affected documents, edits their metadata with
-//! fig's comment-preserving [`fig::Embed`] editor (byte-minimal diffs, fence
-//! style and format untouched, labels on `[label](path)` links kept), and only
+//! the comment-preserving [`MetaEditor`](prov_store::edit::MetaEditor)
+//! (byte-minimal diffs, fence style and format untouched, labels on `[label](path)` links kept), and only
 //! then touches the filesystem.
 //!
 //! ## Identity is additive here (DESIGN §4)

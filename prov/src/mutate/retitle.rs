@@ -82,7 +82,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     }
 
     /// Every document that links to `path` with a *labeled* link, its inbound
-    /// labels refreshed to `new_title`. Mirrors [`collect_inbound_rewrites`],
+    /// labels refreshed to `new_title`. Mirrors
+    /// [`collect_inbound_rewrites`](Self::collect_inbound_rewrites),
     /// but keeps id-form links (which retargeting skips): a retitle refreshes the
     /// label of both id- and path-addressed links, since the label is the same
     /// human title either way — [`Form::Any`] where a move asks for

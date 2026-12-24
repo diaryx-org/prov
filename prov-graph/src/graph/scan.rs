@@ -222,7 +222,8 @@ impl<FS: ReadStorage, Ix: IdIndex> Graph<FS, Ix> {
     /// The directories the workspace occupies, reached from `start` by following
     /// path/id links — spanning links drive descent, and every relation's (and
     /// body wikilink's) path/id target contributes its directory, so an alias can
-    /// resolve to anything the tree links. The scope [`title_index_scoped`] indexes.
+    /// resolve to anything the tree links. The scope
+    /// [`title_index_scoped`](Self::title_index_scoped) indexes.
     ///
     /// The returned flag is `true` when a **spanning** link is alias-shaped: it
     /// cannot be followed without the title index, so the scope would be

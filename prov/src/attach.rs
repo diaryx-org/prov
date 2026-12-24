@@ -26,8 +26,8 @@
 //! [`attach_opaque`](Workspace::attach_opaque) waives that for a specimen: an
 //! example document whose metadata block is an exhibit rather than a claim about
 //! this workspace. The sidecar's `attachment: true` marker is what shadows it,
-//! and [`is_shadowed_payload`](Workspace::is_shadowed_payload) is what holds prov
-//! to it in the scans that would otherwise read the file.
+//! and [`is_shadowed_payload`](prov_graph::graph::Graph::is_shadowed_payload) is
+//! what holds prov to it in the scans that would otherwise read the file.
 //!
 //! Move and delete need no new code: a sidecar is a separated node, so
 //! [`rename`](Workspace::rename) already relocates the payload beside it (keeping
@@ -71,8 +71,8 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     /// extension and confirms the candidate's `content` actually resolves back to
     /// `payload` — the convention is the fast path, the `content` pointer is
     /// authoritative, so a sidecar under a non-conventional name is still found by
-    /// [`loose_attachments`] treating the payload as unattached only when no
-    /// pointer claims it. (Here we accept the convention's hits; a bespoke layout
+    /// [`loose_attachments`](Self::loose_attachments) treating the payload as
+    /// unattached only when no pointer claims it. (Here we accept the convention's hits; a bespoke layout
     /// is the caller's to track.)
     pub async fn attachment_for(&self, payload: &Path) -> Result<Option<PathBuf>> {
         let payload = link::normalize(payload);
@@ -254,8 +254,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// The sidecar carries `attachment: true`, which the reader already honors
     /// over the payload's extension ([`Document::is_attachment`](crate::Document::is_attachment)),
     /// and which keeps the payload out of the title and id scans
-    /// ([`is_shadowed_payload`](Self::is_shadowed_payload)). An already-opaque
-    /// payload is accepted too — the flag is then simply redundant.
+    /// ([`is_shadowed_payload`](prov_graph::graph::Graph::is_shadowed_payload)).
+    /// An already-opaque payload is accepted too — the flag is then simply redundant.
     pub async fn attach_opaque(&mut self, payload: &Path, parent: &Path) -> Result<PathBuf> {
         self.attach_titled(payload, parent, None, true).await
     }

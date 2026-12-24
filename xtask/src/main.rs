@@ -11,6 +11,9 @@
 //! There are no dependencies on purpose: the job builds this crate before it
 //! can start.
 
+#[cfg(test)]
+mod comments;
+
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};

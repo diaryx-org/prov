@@ -113,9 +113,9 @@ pub use prov_store::{
 
 /// The filesystem port — both halves.
 ///
-/// The read surface ([`ReadStorage`](prov_graph::fs::ReadStorage) and the types
+/// The read surface ([`ReadStorage`] and the types
 /// it answers with) is `prov-graph`'s; the write surface
-/// ([`Storage`](prov_store::fs::Storage) and the durability vocabulary) is
+/// ([`Storage`] and the durability vocabulary) is
 /// `prov-store`'s. They live in separate crates so a read-only consumer can
 /// depend on the first without linking the second, and are rejoined here
 /// because `prov` is the layer that does both.

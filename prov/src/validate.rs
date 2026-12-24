@@ -367,9 +367,9 @@ pub enum Finding {
         actual: String,
     },
     /// A file a document owns through a `type: payload` field no longer hashes
-    /// to the `content_hash` recorded beside it — [`FixityMismatch`]
-    /// (Finding::FixityMismatch) for a row rather than a sidecar. Filed
-    /// against `doc`, the document that made the claim, at `address`, where
+    /// to the `content_hash` recorded beside it —
+    /// [`FixityMismatch`](Finding::FixityMismatch) for a row rather than a sidecar.
+    /// Filed against `doc`, the document that made the claim, at `address`, where
     /// the checksum is written (`attachments[0].content_hash`), because that
     /// is what a repair rewrites; `payload` is the file it covers.
     PayloadFixityMismatch {
@@ -634,7 +634,7 @@ pub enum Finding {
     /// `field` is the field path the value sits at (`generated.by`,
     /// `confirmed[].by`), and `persons` the person documents whose `handles:`
     /// list `actor`. **Autofixed** when exactly one does
-    /// ([`Fix::DeclareActor`](crate::remedy::Fix::DeclareActor)): the value is
+    /// ([`Fix::LinkActor`](crate::remedy::Fix::LinkActor)): the value is
     /// rewritten to a link to that document in the workspace's reference style.
     /// Two or more is a judgment between them; none is diagnosis-only — the
     /// repair is to declare the person, which prov cannot do for you.

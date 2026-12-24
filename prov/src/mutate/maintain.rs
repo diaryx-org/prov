@@ -410,7 +410,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
 ///
 /// `written` is the bare target with any `[label](…)` / `[[…|…]]` wrapper
 /// stripped — what [`CensusEntry::target_text`](crate::CensusEntry) and every
-/// link [`Finding`](crate::Finding) carry, so a caller hands the finding's own
+/// link [`Finding`] carry, so a caller hands the finding's own
 /// field straight through. `field` is a field path — a relation's name, a
 /// declared path such as `sources[].resource`, or the concrete address a
 /// finding names (`sources[2].resource`), each reaching whatever it reaches.
@@ -686,9 +686,7 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     }
 
     /// The inbound references a removal of `path` would leave dangling —
-    /// [`delete`](Workspace::delete)'s diagnosis and
-    /// [`recycle`](Workspace::recycle)'s, which are the same diagnosis because a
-    /// binned document is as far out of the live graph as a destroyed one.
+    /// [`delete`](Workspace::delete)'s diagnosis.
     ///
     /// Every link that resolves to `path`, minus two that are not danglers: the
     /// document's references to itself, and the parent's spanning entry, which

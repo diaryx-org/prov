@@ -596,7 +596,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
 /// of [`convert_link_style`](Workspace::convert_link_style). The sibling of
 /// [`rename`](super::rename)'s `rerelativize`, but where that recomputes a
 /// *relative* target for a move,
-/// this re-spells a stationary target in a chosen [`LinkStyle`]. Id-form,
+/// this re-spells a stationary target in a chosen
+/// [`LinkStyle`](prov_graph::link::LinkStyle). Id-form,
 /// external, and nominal (alias) targets are skipped — `style` describes only
 /// how a path is written.
 fn restyle_frontmatter_links(

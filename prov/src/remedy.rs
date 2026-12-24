@@ -234,7 +234,7 @@ pub enum Fix {
     ///
     /// Each edit's key is a path from the top of `doc`'s metadata: a config
     /// document's own top level, or through `prov` into a root's inline
-    /// block. The plan is [`prov_config::upgrade`]'s, made against `doc` as it
+    /// block. The plan is [`prov_config::upgrade()`]'s, made against `doc` as it
     /// was when the remedy was offered; two findings can touch the same
     /// declaration, so a caller applying several asks for each one's
     /// remedies after the last has landed, as `check --fix` does.
@@ -578,7 +578,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     /// missing — the candidates a retarget offers, nearest spelling first.
     ///
     /// Deliberately **directory-local**: one `read_dir` of the directory the
-    /// target points into, the same call [`exact_name`](Self::exact_name) makes to
+    /// target points into, the same call the census makes to
     /// decide the link was broken in the first place. A workspace-wide search
     /// would find a document that merely *moved*, but it would also cost a walk
     /// per broken link, and a wrong guess from far away reads as authoritative

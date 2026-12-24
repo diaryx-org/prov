@@ -2,9 +2,9 @@
 //!
 //! Everything above this module is a function of configuration; everything
 //! here decides *when* to call it, *where* the result goes, and *what changed*
-//! since the last time it was written. That is [`Workspace`]'s job, not
-//! [`generate`](super::generate)'s, so these are `Workspace` methods living
-//! beside the generator they drive rather than inside it — the boundary the
+//! since the last time it was written. That is [`Workspace`](crate::Workspace)'s
+//! job, not [`generate`](crate::about::generate())'s, so these are `Workspace` methods
+//! living beside the generator they drive rather than inside it — the boundary the
 //! parent module's doc comment draws between "a pure function of
 //! configuration" and the corpus it is written into.
 

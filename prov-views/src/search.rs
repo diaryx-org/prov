@@ -11,7 +11,7 @@
 //!
 //! # A view, and what it is over
 //!
-//! The census ([`documents`](crate::documents)) is every reached document
+//! The census ([`documents`]) is every reached document
 //! with its metadata, and [`Graph::body`] is each one's prose read from
 //! wherever it lives — a combined document's is what is left once the block
 //! is taken out, a separated node's is the file its `content` names. That is

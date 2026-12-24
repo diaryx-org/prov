@@ -636,7 +636,7 @@ struct Walk<'a, FS> {
     memo: BTreeMap<(Option<usize>, String), std::result::Result<usize, Refusal>>,
     /// The workspaces on the current path from the origin — normalized root
     /// directory and declared name, the same pair
-    /// [`open_peer`](crate::crossing::open_peer) checks identity with. Pushed on
+    /// [`open_peer`] checks identity with. Pushed on
     /// the way into a peer and popped on the way out, exactly as
     /// [`tree`](prov_graph::graph::tree) carries its own per-branch trail.
     trail: Vec<(PathBuf, String)>,

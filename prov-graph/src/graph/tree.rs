@@ -102,7 +102,7 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
-/// Whether a failed [`load`](Workspace::load) means "the target is not there"
+/// Whether a failed [`load`](Graph::load) means "the target is not there"
 /// — the [`NodeKind::Missing`] case — rather than "the target is there and
 /// something about it went wrong". Both spellings of absent count: a storage
 /// backend's `io::ErrorKind::NotFound`, and prov's own typed

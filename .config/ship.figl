@@ -7,8 +7,7 @@ release_branch = main
 
 # No `verify`: before cutting, a release runs the jobs below.
 
-# Not on crates.io: prov is consumed from git, by commit. 0.18.0 was the last
-# version uploaded.
+# Not on crates.io: prov is consumed from git, by commit.
 publishes = false
 
 # What pushing the tag sets off, most consequential first. The warning printed
@@ -47,6 +46,19 @@ job
 > > id = test
 > > name = Test
 > > run = cargo test --workspace
+> *
+> > # A doc comment that links to an item names one that exists. The CLI's binary
+> > # is documented apart from the library because both are named `prov`, and
+> > # rustdoc would write the two over each other. `parallel` is on because a comment may link to what
+> > # only it builds. (The files a comment names by
+> > # path are checked by a test in xtask.)
+> > id = doc-links
+> > name = Doc links
+> > run = '''
+export RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links -A rustdoc::private_intra_doc_links"
+cargo doc --workspace --exclude prov-cli --features prov/parallel --no-deps --document-private-items
+cargo doc -p prov-cli --no-deps --document-private-items
+'''
 > *
 > > # The guides' command transcripts — getting started, and querying —
 > > # replayed against a freshly built binary, so the docs can never drift from

@@ -1,6 +1,6 @@
 //! Small string edit-distance helpers, shared by the config linter
 //! ([`crate::config::diagnose`]) and the vocabulary term-consistency pass
-//! ([`crate::validate`]). Both need the same "is this a likely typo of a known
+//! (`prov::validate`). Both need the same "is this a likely typo of a known
 //! spelling?" judgment — a misspelled config key, a drifted tag — so the metric
 //! lives in one place rather than being copied per call site.
 

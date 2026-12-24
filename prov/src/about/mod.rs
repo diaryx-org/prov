@@ -161,10 +161,8 @@ impl AboutContext {
 /// `--check` and the `AboutStale` finding all be the same call, and what makes
 /// the whole page testable without a filesystem.
 ///
-/// Returns [`Error::Content`] if `content_format` transcoding fails, and
-/// [`Error::Config`] if the workspace's metadata format and embed style name no
-/// carrier that can exist (`metadata.format: fig` with `embed: delimited` — the
-/// fig dialect has no delimiter form).
+/// Returns [`Error::Content`](prov_graph::error::Error::Content) if
+/// `content_format` transcoding fails.
 pub fn generate(
     config: &WorkspaceConfig,
     relations: &RelationSet,
@@ -175,12 +173,6 @@ pub fn generate(
     with_metadata_block(&body, config, ctx)
 }
 
-/// The page's body as Markdown source, before transcoding and before the
-/// metadata block is attached.
-///
-/// Each section is `Option<String>`; a section with nothing to say about this
-/// workspace contributes nothing, which is what makes the page's length track
-/// how unusual the workspace is.
 /// What a stamped field holds, as the Timestamps paragraph says it: the
 /// instant prov reads back, or — for a field declared `type: date` — the day
 /// on the clock of whoever wrote it.
@@ -206,6 +198,12 @@ fn is_dated(config: &WorkspaceConfig, field: &str) -> bool {
         == Some(fig_schema::FieldType::Extended(fig::ExtKind::LocalDate))
 }
 
+/// The page's body as Markdown source, before transcoding and before the
+/// metadata block is attached.
+///
+/// Each section is `Option<String>`; a section with nothing to say about this
+/// workspace contributes nothing, which is what makes the page's length track
+/// how unusual the workspace is.
 fn markdown_body(config: &WorkspaceConfig, relations: &RelationSet, ctx: &AboutContext) -> String {
     let sections = [
         Some(opening_section(config, relations, ctx)),

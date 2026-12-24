@@ -143,7 +143,8 @@ impl<FS: Storage, IdP: IdentityPolicy, Ix: IndexStore> Workspace<FS, IdP, Ix> {
     ///
     /// ## Failure ordering
     ///
-    /// Three documents change, and they land as one [`ChangeSet`]: an I/O
+    /// Three documents change, and they land as one
+    /// [`ChangeSet`](crate::change::ChangeSet): an I/O
     /// failure at any of them unwinds the rest, so no error leaves the child
     /// contained twice or the old parent claiming a child that has moved on.
     ///
