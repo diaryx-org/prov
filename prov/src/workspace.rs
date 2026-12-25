@@ -946,10 +946,10 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
     }
 
     /// The effective [`WorkspaceConfig`] this root declares — the root's inline
-    /// `prov:` block layered under the dedicated config document, over the
-    /// defaults (the precedence `config document > root block > default`). A
-    /// workspace node the root does not point at is not read here, though
-    /// [`discover`](crate::discovery::discover) layers one in. This is how a
+    /// `prov:` block, then the workspace node found by convention, then the
+    /// config document the root points at, over the defaults (the precedence
+    /// `config document > workspace node > root block > default`, the same
+    /// layering [`discover`](crate::discovery::discover) does). This is how a
     /// library-level pass (validation's term-consistency check) reconstructs
     /// the `fields`/vocabulary declarations without the CLI's `Ctx`.
     ///
@@ -963,6 +963,11 @@ impl<FS: ReadStorage, Id, Ix: IdIndex> Workspace<FS, Id, Ix> {
             && let Some(block) = root.meta.get(crate::config::ROOT_CONFIG_KEY)
         {
             config.apply(block);
+        }
+        if let Some(node) = self.workspace_node().await.node
+            && let Ok((_, doc)) = self.load(&node).await
+        {
+            config.apply(&doc.meta);
         }
         if let Some(config_doc) = self.config_path(root_doc).await? {
             let (_, doc) = self.load(&config_doc).await?;

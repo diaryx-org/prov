@@ -2105,7 +2105,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             }
         }
 
-        let config_doc = self.config_path(start).await?;
+        let settings = self.settings_documents(start).await?;
 
         // `documents` is the reachable set minus any shadowed attachment
         // payload — its `fields` values are an exhibit's, not this
@@ -2116,7 +2116,7 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
             // values: its `created: ""` is the stamping policy switched
             // off, and a field declared under the same name has nothing
             // to say about it.
-            if config_doc.as_deref() == Some(path.as_path()) {
+            if settings.contains(path) {
                 continue;
             }
             let Ok(read) = self.read(path).await else {
@@ -2169,6 +2169,15 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         Ok(findings)
     }
 
+    /// The documents whose keys are settings rather than a record's values:
+    /// the config document the root points at and the workspace node, which
+    /// in the ordinary case are the same file.
+    async fn settings_documents(&self, start: &Path) -> Result<BTreeSet<PathBuf>> {
+        let mut settings: BTreeSet<PathBuf> = self.config_path(start).await?.into_iter().collect();
+        settings.extend(self.workspace_node().await.node);
+        Ok(settings)
+    }
+
     /// Check every value of a field declared `type: date` over the reachable
     /// document set — the same set and the same scoping as
     /// [`vocabulary_findings`](Self::vocabulary_findings), with a parse in
@@ -2203,11 +2212,11 @@ impl<FS: Storage, IdP, Ix: IndexStore> Workspace<FS, IdP, Ix> {
         // Unresolved scopes are `vocabulary_findings`'s to report; here a
         // declaration that governs nothing simply judges nothing.
         let scopes = self.field_scopes_of(start, &config).await?;
-        let config_doc = self.config_path(start).await?;
+        let settings = self.settings_documents(start).await?;
         let mut findings = Vec::new();
         for path in documents {
             // Settings, not values — see `vocabulary_findings`.
-            if config_doc.as_deref() == Some(path.as_path()) {
+            if settings.contains(path) {
                 continue;
             }
             let Ok(read) = self.read(path).await else {
@@ -3686,6 +3695,43 @@ mod tests {
         );
     }
 
+    /// The workspace node is policy whether or not the root points at it
+    /// (spec §1 rule 3): a `type: date` declared in a `prov.yaml` the root
+    /// names no `config:` for still holds the values to a date, and the node's
+    /// own keys are settings, as the pointed config document's are.
+    #[test]
+    fn a_date_field_declared_in_an_unpointed_node_is_held() {
+        let dir = tempdir("date-field-node");
+        write(
+            &dir,
+            "index.md",
+            "---\ncontents:\n- typo.md\n- prov.yaml\n---\n",
+        );
+        write(
+            &dir,
+            "prov.yaml",
+            "spec: 1\ncreated: ''\nfields:\n  created:\n    type: date\n  date_of_document:\n    type: date\n",
+        );
+        write(
+            &dir,
+            "typo.md",
+            "---\npart_of: index.md\ndate_of_document: not-a-date\n---\n",
+        );
+        let ws = Workspace::builder(StdFs).root(&dir).build();
+        let findings = block_on(ws.check("index.md")).unwrap();
+        let dates: Vec<_> = findings
+            .iter()
+            .filter(|f| matches!(f, Finding::MalformedDate { .. }))
+            .collect();
+        assert!(
+            matches!(
+                dates.as_slice(),
+                [Finding::MalformedDate { doc, field, value, .. }]
+                    if doc == Path::new("typo.md") && field == "date_of_document" && value == "not-a-date"
+            ),
+            "{findings:?}"
+        );
+    }
     /// The config document carries settings under names a field may share:
     /// `created: ""` is the stamping policy switched off, and a workspace
     /// that declares a `created` date field — diaryx does — must not be told
